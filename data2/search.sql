@@ -28,6 +28,10 @@ AS $$
                              normalize_username(search_input)) <= 1
             ELSE FALSE
         END
+    )
+    AND EXISTS (
+        SELECT 1 FROM reports AS r
+        WHERE r.profile_id = rp.id AND r.status = 'Verified'
     );
 $$;
 CREATE OR REPLACE FUNCTION get_profile_summary(search_username TEXT, search_platform TEXT)
@@ -38,6 +42,7 @@ AS $$
     FROM reported_profiles AS rp
     JOIN reports AS r ON rp.id = r.profile_id
     WHERE rp.username = search_username AND rp.platform = search_platform
+      AND r.status = 'Verified'
     GROUP BY rp.username, rp.platform;
 $$;
 -- Restrict direct function access; backend permissions need explicit review.
