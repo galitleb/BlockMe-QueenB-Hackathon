@@ -125,7 +125,7 @@ Authorization: Bearer <token>
 
 #### `GET /api/complaint-types` 🔓
 
-מחזיר את רשימת סוגי התלונות. הרשימה עצמה מוגדרת על ידי Data 2.
+מחזיר את רשימת סוגי התלונות. הרשימה נשמרת בטבלה `complaint_types` (Data 2), וה-`id`-ים זהים לתוויות שמודל הזיהוי מחזיר (`label` ב-`POST /api/detect`), חוץ מ-`other`.
 
 **שולחים:** כלום.
 
@@ -133,9 +133,16 @@ Authorization: Bearer <token>
 ```json
 [
   { "id": "harassment", "label": "הטרדה" },
-  { "id": "threats", "label": "איומים" },
+  { "id": "hate", "label": "שנאה" },
+  { "id": "threat", "label": "איום" },
+  { "id": "sexual_harassment", "label": "הטרדה מינית" },
+  { "id": "grooming", "label": "טיפוח קטינים" },
+  { "id": "blackmail", "label": "סחיטה" },
+  { "id": "self_harm_encouragement", "label": "עידוד לפגיעה עצמית" },
+  { "id": "doxxing", "label": "חשיפת פרטים אישיים" },
+  { "id": "manipulation", "label": "מניפולציה ושליטה" },
   { "id": "impersonation", "label": "התחזות" },
-  { "id": "fraud", "label": "הונאה" }
+  { "id": "other", "label": "אחר" }
 ]
 ```
 `id` הוא הערך שנשמר בטבלה ושנשלח בבקשות. `label` הוא הטקסט שמוצג למשתמשת.
@@ -263,9 +270,11 @@ Authorization: Bearer <token>
 {
   "username": "dani_123",
   "platform": "instagram",
-  "complaint_type": "harassment",
+  "complaint_type": "doxxing",
   "conversation_snippet": "ההודעות שזוהו כפוגעניות...",
   "detection_score": 0.87,
+  "severity": 2,
+  "model_label": "doxxing",
   "is_anonymous": true
 }
 ```
@@ -273,9 +282,11 @@ Authorization: Bearer <token>
 |---|---|---|
 | `username` | כן | |
 | `platform` | כן | |
-| `complaint_type` | כן | |
+| `complaint_type` | כן | התוסף ממלא מראש את ה-`label` שהחזיר `POST /api/detect`, והמשתמשת יכולה לשנות במסך האישור |
 | `conversation_snippet` | כן | עד 2000 תווים |
 | `detection_score` | כן | הציון שהחזיר `POST /api/detect`, בין 0 ל-1 |
+| `severity` | לא | החומרה שהחזיר `POST /api/detect`, בין 0 ל-3 |
+| `model_label` | לא | ה-`label` המקורי של המודל, גם אם המשתמשת שינתה את `complaint_type`. עוזר לבדוק איפה המודל טועה |
 | `is_anonymous` | לא | ברירת מחדל: `false` |
 
 את `source` התוסף **לא** שולח. השרת קובע `source: "extension"` לפי הכתובת.
@@ -312,7 +323,7 @@ Authorization: Bearer <token>
     "username": "dani_123",
     "platform": "instagram",
     "reports_count": 3,
-    "complaint_types": ["harassment", "threats"]
+    "complaint_types": ["harassment", "threat"]
   }
 ]
 ```
@@ -337,7 +348,7 @@ Authorization: Bearer <token>
   "reports_count": 3,
   "complaint_types": [
     { "type": "harassment", "count": 2 },
-    { "type": "threats", "count": 1 }
+    { "type": "threat", "count": 1 }
   ],
   "first_reported_at": "2026-11-20T09:00:00Z",
   "last_reported_at": "2026-12-06T13:00:00Z",
@@ -353,7 +364,7 @@ Authorization: Bearer <token>
 
 #### `POST /api/detect`
 
-מקבל הודעה אחת או יותר ומחזיר ציון פוגענות לכל אחת. השרת שולח את הטקסט למודל שבחרה Data 1, כדי שמפתח ה-API של המודל לא יישב בתוך התוסף.
+מקבל הודעה אחת או יותר ומחזיר לכל אחת ציון פוגענות, סוג פגיעה וחומרה. השרת מעביר את אותו גוף בקשה כמו שהוא לשירות הזיהוי של Data 1 (שרת Python עם FastAPI, `POST /analyze`), ומחזיר לתוסף את התשובה כמו שהיא. המודל רץ אצלנו ולא דרך API חיצוני, ולכן אין מפתח API ואין עלות להודעה. הקוד נמצא בתיקייה `detection/service`.
 
 השרת **לא שומר** את ההודעות. הן נבדקות ונשכחות. טקסט נשמר רק אם המשתמשת בוחרת לדווח (`POST /api/reports/auto`).
 
@@ -380,17 +391,31 @@ Authorization: Bearer <token>
 ```json
 {
   "results": [
-    { "id": "m1", "score": 0.12, "is_offensive": false },
-    { "id": "m2", "score": 0.87, "is_offensive": true }
+    { "id": "m1", "score": 0.17, "is_offensive": false, "label": "safe", "severity": 0, "confidence": 0.83 },
+    { "id": "m2", "score": 0.985, "is_offensive": true, "label": "doxxing", "severity": 2, "confidence": 0.878 }
   ]
 }
 ```
-`score` הוא מספר בין 0 ל-1. `is_offensive` הוא `true` כשהציון עובר את הסף שקבעה Data 1. הסף נשמר בשרת, כדי שאפשר יהיה לשנות אותו בלי לעדכן את התוסף.
+| שדה | משמעות |
+|---|---|
+| `score` | בין 0 ל-1: כמה המודל בטוח שההודעה **לא** בטוחה (1 פחות ההסתברות ל-`safe`) |
+| `is_offensive` | `true` כש-`score` הוא 0.5 ומעלה. הסף נשמר בשירות הזיהוי, כדי שאפשר יהיה לשנות אותו בלי לעדכן את התוסף |
+| `label` | סוג הפגיעה: `safe` או אחד מה-`id` של `GET /api/complaint-types` (חוץ מ-`other`). כש-`is_offensive` הוא `true`, זה תמיד סוג פוגעני |
+| `severity` | חומרה מ-0 עד 3. `safe` תמיד 0, ופגיעה תמיד לפחות 1 |
+| `confidence` | בין 0 ל-1: כמה המודל בטוח ב-`label` |
+
+מה התוסף עושה לפי `severity`:
+| חומרה | תצוגה בתוסף |
+|---|---|
+| `0` | כלום |
+| `1` | סימון שקט ליד ההודעה |
+| `2` | באנר אזהרה והצעה לדווח |
+| `3` | אזהרה דחופה, הצעה לדווח וקישור לעזרה (למשל קו הסיוע של ער"ן או המוקד 105) |
 
 **שגיאות:**
 - `400` אם `messages` חסר או ריק, אם יש יותר מ-50 הודעות, או אם הודעה חסרה `id` או `text` או ארוכה מדי
 - `429` אם נשלחו יותר מדי בקשות בזמן קצר (המגבלה המדויקת תיקבע בהמשך)
-- `503` אם המודל לא זמין
+- `503` אם שירות הזיהוי לא זמין. השרת יכול לבדוק אותו מראש ב-`GET /health` של השירות (מחזיר `200` כשהמודל טעון)
 
 ---
 
@@ -611,11 +636,13 @@ Authorization: Bearer <token>
 | `reported_profiles` | אילוץ ייחודיות על `(platform, username)` | כדי שכל אדם יופיע פעם אחת, והספירה והחיפוש יהיו נכונים |
 | `reports` | הוספת `source` (`manual` / `extension`) | להבדיל בין דיווח ידני לדיווח מהתוסף |
 | `reports` | הוספת `conversation_snippet` ו-`detection_score` (לא חובה) | לשמור את מה שהתוסף זיהה |
+| `reports` | הוספת `severity` (0 עד 3), `model_label` ו-`model_version` (לא חובה) | לשמור מה המודל אמר, ולמדוד איפה הוא טועה |
+| `complaint_types` | טבלה חדשה: `key`, `name_he`, `default_severity`, ו-`reports.complaint_type` מפנה אליה | 11 הסוגים של המודל ועוד `other`, במקום אחד |
 | `posts` | `content` מסוג `jsonb` במקום `text` | כל תבנית בנויה משדות קבועים |
 | `posts` | הוספת `profile_id` (לא חובה) | לקשר פוסט לפרופיל מדווח |
 | `evidence` | `file_url` שומר את **הנתיב** באחסון ולא קישור ציבורי (אפשר לשנות את השם ל-`file_path`) | הקבצים באחסון פרטי, והקישור נוצר בכל בקשה מחדש |
 
-סוגי התלונות ותבניות הפוסטים **לא** נשמרים בטבלה, אלא כקבועים בקוד של השרת.
+סוגי התלונות נשמרים בטבלה `complaint_types` (ראו `schema_v2.sql`). תבניות הפוסטים **לא** נשמרות בטבלה, אלא כקבועים בקוד של השרת.
 
 ---
 
@@ -623,10 +650,11 @@ Authorization: Bearer <token>
 
 - [ ] **מי אחראית על הוספה והסרה של חסומים?** בטבלת המשימות יש רק "endpoint שמחזיר את רשימת החסומים" (Backend 2) ו-"API פרופיל … רשימת החסומים שלי" (Backend 1).
 - [ ] **איפה רץ השרת?** Supabase Edge Functions או שרת Node/Express. `POST /api/detect` חייב לרוץ בצד שרת בכל מקרה.
+- [ ] **איפה רץ שירות הזיהוי?** הוא שרת Python נפרד (המודל שוקל כמה מאות MB), ולכן לא יכול לרוץ ב-Supabase Edge Functions. אפשרויות: Render, Railway או Hugging Face Spaces. בזמן הפיתוח הוא רץ מקומית ב-`http://localhost:8000` (Data 1 ו-Backend 2).
 - [ ] **איך התוסף מקבל את הטוקן?** למשל התחברות דרך ה-popup ושמירת הטוקן ב-`chrome.storage`. לסגור עם Frontend 2.
-- [ ] **רשימת סוגי התלונות הסופית** (Data 2)
+- [x] **רשימת סוגי התלונות הסופית:** 11 הסוגים של המודל ועוד `other` (ראו 4.1). סגור עם Data 2.
 - [ ] **רשימת התבניות הסופית והשדות שלהן** (Data 1)
-- [ ] **הסף של `is_offensive`** (Data 1)
-- [ ] **מי בוחרת את `complaint_type` בדיווח מהתוסף?** המודל מחזיר רק ציון, לא סוג תלונה. הצעה: המשתמשת בוחרת מרשימה במסך האישור. לסגור עם Frontend 2.
+- [x] **הסף של `is_offensive`:** `score` של 0.5 ומעלה. החומרה 3 נקבעת בסף נפרד של 0.3 על ההסתברות לחומרה 3, כדי לא לפספס מקרים דחופים. שני הספים נשמרים בשירות הזיהוי (Data 1).
+- [x] **מי בוחרת את `complaint_type` בדיווח מהתוסף?** המודל מחזיר `label`, והתוסף ממלא אותו מראש במסך האישור. המשתמשת יכולה לשנות לפני השליחה (ראו 4.3). לאשר עם Frontend 2.
 - [ ] **מה מגבלת הקצב של `POST /api/detect`?** כמה בקשות בדקה מותר למשתמשת אחת.
 - [ ] **מחיקה:** אין כרגע endpoint למחיקת דיווח, פוסט או תגובה שלי. לא נדרש בגרסה הראשונה, אבל כדאי להחליט אם להוסיף.
