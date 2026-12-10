@@ -1,0 +1,11 @@
+# training and evaluation
+torch
+transformers
+pandas
+openai            # only for generate_training_data.py and baseline_moderation.py
+# the API
+fastapi
+uvicorn
+# tests
+pytest
+httpx

@@ -1,0 +1,17 @@
+# api keys
+.env
+
+# trained models (hundreds of MB each; share them outside git)
+model_out*/
+
+# API caches and raw GPT output
+moderation_cache.json
+gen_cache*.json
+*_raw.csv
+generated_raw.csv
+
+# prediction outputs
+*_predictions.csv
+
+__pycache__/
+.pytest_cache/
