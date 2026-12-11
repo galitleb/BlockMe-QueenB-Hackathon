@@ -1,42 +1,46 @@
-# BlockMe Backend API
+'''# BlockMe Backend API
 
-שרת FastAPI המספק נקודות קצה (REST endpoints) לאימות משתמשות, דיווח על פרופילים פוגעניים, העלאת ראיות, חיפוש פרופילים, ניהול רשימת חסימות וזיהוי טקסט פוגעני.
+FastAPI server providing REST endpoints for user authentication, reporting abusive profiles, evidence uploads, profile lookup, blocklist management, and abusive text detection.
 
-## טכנולוגיות ותשתית
+## Tech Stack & Infrastructure
 - **Framework:** FastAPI (Python)
-- **מסד נתונים ואימות:** Supabase (PostgreSQL + Auth + Storage)
-- **אחסון והרצה בענן:** Render (`Root Directory: backend`, Branch: `main`)
+- **Database & Auth:** Supabase (PostgreSQL + Auth + Storage)
+- **Cloud Hosting:** Render (\`Root Directory: backend\`, Branch: \`main\`)
 
-## הרצה מקומית (Local Setup)
+## Local Setup
 
-1. **כניסה לתיקיית הבקאנד ויצירת סביבה וירטואלית:**
-   ```bash
+1. **Navigate to the backend directory and create a virtual environment:**
+   \`\`\`bash
    cd backend
    python3 -m venv venv
    source venv/bin/activate
-   ```
+   \`\`\`
 
-2. **התקנת ספריות:**
-   ```bash
+2. **Install dependencies:**
+   \`\`\`bash
    pip install -r requirements.txt
-   ```
+   \`\`\`
 
-3. **הגדרת משתני סביבה:**
-   העתיקו את `.env.example` לקובץ `.env` ומלאו את פרטי ה-Supabase שלכן:
-   ```bash
+3. **Configure environment variables:**
+   Copy \`.env.example\` to \`.env\` and fill in your Supabase credentials:
+   \`\`\`bash
    cp .env.example .env
-   ```
-   משתנים נדרשים:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
+   \`\`\`
+   Required variables:
+   - \`SUPABASE_URL\`
+   - \`SUPABASE_SERVICE_ROLE_KEY\`
 
-4. **הפעלת השרת מקומית:**
-   ```bash
+4. **Run the server locally:**
+   \`\`\`bash
    uvicorn main:app --reload
-   ```
-   השרת יהיה זמין בכתובת `http://127.0.0.1:8000` וממשק התיעוד האינטראקטיבי (Swagger) בכתובת `http://127.0.0.1:8000/docs`.
+   \`\`\`
+   The API will be available at \`http://127.0.0.1:8000\` and the interactive Swagger documentation at \`http://127.0.0.1:8000/docs\`.
 
-## קבצים קיימים בתיקייה
-- `main.py` — אתחול אפליקציית FastAPI, הגדרות CORS, בדיקת תקינות (`GET /`) וחיבור ראוטרים.
-- `requirements.txt` — רשימת תלויות ה-Python ש-Render מתקין.
-- `.env.example` — תבנית למשתני הסביבה הנדרשים.
+## Project Structure
+- \`main.py\` — FastAPI app initialization, CORS configuration, root health check (\`GET /\`), and router registration.
+- \`supabase_client.py\` — Shared Supabase client initialized with the project URL and Service Role Key.
+- \`auth.py\` — \`get_current_user\` dependency for verifying Bearer JWT tokens via Supabase Auth.
+- \`routers/profile.py\` — Endpoints for user profile (\`GET /api/me\`), submitted reports (\`GET /api/me/reports\`), and personal blocklist management (\`GET /api/me/blocklist\`, \`POST /api/blocklist\`, \`DELETE /api/blocklist/{profile_id}\`).
+- \`requirements.txt\` — Python dependencies installed by Render during deployment.
+- \`.env.example\` — Template showing required environment variables.
+''')
