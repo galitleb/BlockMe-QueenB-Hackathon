@@ -1,27 +1,59 @@
-# BlockMe — Data 2 demo v2
+# BlockMe — Data 2
 
-PostgreSQL/Supabase prototype with fictional data only. Run once on a **fresh development database**, in this order: `schema.sql`, `seed.sql`, `search.sql`. Do not run these creation scripts on the existing populated demo. The schema creates the URL extraction functions and trigger before seed insertion. Run via SQL Editor as project owner; ensure the fuzzystrmatch extension schema is in the search path.
+Shared Supabase database snapshot and search prototype (2026-12-14).
 
-## Changes from v1
-- Reports have Pending (default), Verified or Rejected status. Demo statuses are simulated, not real verification.
-- Evidence remains a separate table; a report can have zero or multiple evidence rows. Each evidence row requires a file URL.
-- Reported profiles require a URL; the trigger derives username and platform before insert/update (basic Instagram and TikTok profile URL formats only). The backend supplies the URL and, for this demo, an integer ID. URL syntax matching does not establish account existence or identity; reserved routes, canonicalization, case rules and additional URL formats require review. Do not treat a change to an existing profile URL as a new identity without review.
-- User nicknames and posts are unchanged. Comments are restricted to seven provisional Hebrew phrases pending Data 1's final response bank. Frontend/backend must coordinate the allowed choices; no list endpoint is included.
-- Search and profile summaries include only profiles/reports with Verified reports, as a proposed demo policy pending team approval.
+## Files
 
-## Demonstration
-```sql
-SELECT * FROM search_profiles('demo_123');
-SELECT * FROM search_profiles('DEMO.123');
-SELECT * FROM search_profiles('demo124');
-SELECT * FROM search_profiles('');
-SELECT * FROM get_profile_summary('demo_123', 'Instagram');
-SELECT * FROM get_profile_summary('demo_123', 'TikTok');
-SELECT * FROM get_profile_summary('demo_456', 'Instagram');
-```
-Expected: one Instagram candidate (Exact, Normalized, Fuzzy respectively), no empty-input matches, two Verified reports (Harassment and Threats) in the Instagram summary, no rows for the other two summaries. Similar names never imply shared identity. Substring search and optional platform filtering are not implemented.
+- `schema.sql`: eight public tables, constraints, complaint type lookup data, authentication/profile triggers and RLS enablement.
+- `search.sql`: username normalization, approximate profile search and verified-report summaries.
+- `seed.sql`: optional synthetic smoke test, rolled back at the end.
 
-Demo profile URLs are illustrative placeholders, not checked for real accounts; do not publish them as accusations.
+## Setup (isolated development project only)
 
-## Before integration
-Review authentication IDs, generated IDs, explicit access grants and RLS policies, private evidence storage, verification/moderation and who can set report status, duplicate-report handling, appeals, final comment bank and team-defined post templates. RLS is enabled without public policies; no real data should be entered. An anonymity flag is not access control. Review explicit role grants before enabling any API, including permissions for the trigger's helper functions. Manual integer IDs remain in this demo. No credentials included. Individual changes were tested interactively by the user; this assembled fresh-install package has not been executed against PostgreSQL by the assistant.
+Do not execute these initialization scripts on the existing shared database. They describe its current structure, not a migration for an existing installation.
+
+1. Create a fresh Supabase development project with `auth.users` and the `extensions` schema available.
+2. Run `schema.sql`, then `search.sql` in the SQL Editor using an authorized development role.
+3. Create a dedicated test account through Supabase Auth with username metadata `besafe_seed_test`. The signup trigger should populate `public.users`.
+4. Optionally run `seed.sql` in that isolated project. It uses synthetic records, asserts the expected search results and rolls back changes; identity counters may advance. The test account itself remains.
+5. Configure a private Storage bucket named `evidence` separately and review grants, Storage policies and server-side authorization before deployment. These scripts are not a full security or Storage backup.
+
+## Database design
+
+- `users`: UUID linked to Supabase Auth; unique username and email.
+- `reported_profiles`: unique `(username, platform)`; Instagram and TikTok; URL extraction or generation through a trigger.
+- `complaint_types`: lookup table for ten harmful model labels plus `other`. `safe` is a detection label, not a complaint type.
+- `reports`: complaint type foreign key, reporting source, optional model metadata, verification status and anonymity. Severity is 0–3, detection score 0–1 and conversation snippets at most 2,000 characters.
+- `evidence`: references a report; `file_url` is intended to contain a private Storage path, not a public or signed URL.
+- `user_blocklist`: personal blocked profiles.
+- `posts`: JSONB template content and optional profile reference.
+- `comments`: currently restricted to seven provisional response templates.
+
+## Search prototype
+
+`normalize_username(text)` lowercases names and removes dots and underscores.
+`search_profiles(text)` matches exact names, normalized names or normalized Levenshtein distance at most one (both normalized lengths 5–255). It returns profile rows only when at least one report has status `Verified`.
+`get_profile_summary(bigint)` groups verified reports by complaint type.
+
+Approximate matches are suggestions, not proof that two accounts belong to the same person. The API must validate the query, apply optional platform filtering, shape the response and avoid exposing reporter identity or report content. Prefix/substring search is not implemented in these SQL functions.
+
+## Validation performed in the shared SQL Editor
+
+- Confirmed table constraints, UUID/Auth linkage, profile uniqueness, JSONB post content, triggers and private evidence bucket configuration.
+- Verified username normalization and edit distance with synthetic strings.
+- Inserted temporary profiles/reports in transactions; verified that a one-character typo returned the expected profile and that the summary counted a verified report while excluding pending/rejected reports.
+- Rolled back the temporary records and checked that the test profile was absent.
+
+These are database-level checks, not API integration or end-user authorization tests. The packaged scripts have not been tested as a fresh installation.
+
+## Open integration decisions
+
+- Search policy: the current SQL requires `Verified`; the draft API contract says at least one report, without specifying verification. Confirm with Backend 1 before connecting the public-facing search.
+- Backend 1 currently exposes a constant complaint-type list matching the lookup table; coordinate switching to a table-backed response if required by the contract. Old complaint identifiers are no longer accepted by the shared database.
+- RLS is enabled on all eight public tables, with no policies observed at snapshot time. Backend code uses a server-side service-role key and authenticates users; authorization must be verified for each endpoint. Do not expose the service-role key to clients. Review function execution grants and the SECURITY DEFINER signup function's search path.
+- Confirm the final community response/template bank with Data 1. The draft contract permits free-text comments, while the current DB restricts them to a provisional bank. Post/comment anonymity defaults in the DB are true, whereas the draft API defaults are false.
+- Verify private evidence upload, stored paths, ownership checks, signed URL creation and eventual file cleanup through the backend.
+- `model_version` exists in the DB but is not part of the detection response; coordinate how it will be populated. Model scores from clients are not proof of harm.
+- Profile URL fallback/validation and complete integration with frontend and both backend branches remain to be reviewed.
+
+No production migration, user data, credentials or evidence files are included.
