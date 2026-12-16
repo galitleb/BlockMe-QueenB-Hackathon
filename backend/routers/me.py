@@ -10,16 +10,19 @@ router = APIRouter(prefix="/api", tags=["Profile"])
 @router.get("/me")
 def get_me(current_user=Depends(get_current_user)):
     """Return the logged-in user's details (see GET /api/me in api-contract.md)."""
-    metadata = current_user.user_metadata or {}
     email = current_user.email or ""
 
-    # There is no users table yet, so the username comes from the signup metadata.
-    # Fallback: the part of the email before the "@".
-    username = metadata.get("username") or email.split("@")[0]
+    # The users table holds the official username. The row is found by the user's UUID.
+    rows = supabase.table("users").select("username").eq("id", current_user.id).execute().data
+    if rows:
+        username = rows[0]["username"]
+    else:
+        # The database creates the row at signup. If it is missing, use the signup details.
+        username = (current_user.user_metadata or {}).get("username") or email.split("@")[0]
 
     return {
         "id": current_user.id,
-        "username": username.lower(),
+        "username": username,
         "email": email,
     }
 
