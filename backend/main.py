@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from routers import me, reports
+from routers import me, profiles, reports
 
 app = FastAPI(title="BlockMe Backend API")
 
@@ -16,6 +16,7 @@ app.add_middleware(
 
 app.include_router(reports.router)
 app.include_router(me.router)
+app.include_router(profiles.router)
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
