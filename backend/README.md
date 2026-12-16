@@ -50,10 +50,10 @@ where the token comes from Supabase Auth on the frontend. 🔓 = no login needed
 | `GET /api/complaint-types` 🔓 | List of complaint types (`id` + Hebrew `label`) | ✅ Done |
 | `GET /api/me` | The logged-in user's `id`, `username`, `email` | ✅ Done |
 | `GET /api/me/reports` | Reports the logged-in user sent, newest first | ✅ Done |
-| `POST /api/reports` | Send a manual report | ⏳ To do |
-| `POST /api/reports/:id/evidence` | Upload a screenshot to a report | ⏳ To do |
-| `GET /api/profiles/search` | Search reported profiles | ⏳ To do |
-| `GET /api/profiles/:id` | Reported profile card | ⏳ To do |
+| `POST /api/reports` | Send a manual report (creates the reported profile if it is new) | ✅ Done |
+| `POST /api/reports/:id/evidence` | Upload a png/jpeg screenshot (up to 5MB) to your own report | ✅ Done |
+| `GET /api/profiles/search` | Search reported profiles by username (`q`, optional `platform`) | ✅ Done |
+| `GET /api/profiles/:id` | Reported profile card: report counts, dates, blocked by me | ✅ Done |
 
 The blocklist (`GET /api/blocklist`), auto reports from the extension, detection and community endpoints belong to **Backend 2**.
 
@@ -70,9 +70,11 @@ backend/
 ├── main.py              # App setup, CORS, error format, health check, router registration
 ├── auth.py              # get_current_user: checks the Bearer token with Supabase Auth
 ├── supabase_client.py   # Shared Supabase client (URL + service role key from env)
+├── utils.py             # to_utc_iso: dates in the format the contract requires
 ├── routers/
-│   ├── reports.py       # GET /api/complaint-types (report endpoints go here next)
-│   └── me.py            # GET /api/me, GET /api/me/reports
+│   ├── reports.py       # GET /api/complaint-types, POST /api/reports, POST /api/reports/:id/evidence
+│   ├── me.py            # GET /api/me, GET /api/me/reports
+│   └── profiles.py      # GET /api/profiles/search, GET /api/profiles/:id
 ├── requirements.txt     # Python dependencies (Render installs these on deploy)
 └── .env.example         # Template for the required environment variables
 ```
@@ -83,9 +85,12 @@ backend/
 3. Match the request and response shape in `api-contract.md` exactly.
 
 ## Database (Supabase)
-Tables used by this backend: `users`, `reports`, `reported_profiles`, `evidence`.
+Tables used by this backend: `users`, `reports`, `reported_profiles`, `evidence`, `user_blocklist` (read only).
 - `users.id` and `reports.reporter_id` are the Supabase Auth user id (uuid).
 - The server uses the service role key, so every query must filter by the logged-in user where needed (for example `reporter_id = current_user.id`).
+- Search and the profile card count every report except those with status `Rejected`.
+- Similar names (typos, dots, underscores) come from Data 2's `search_profiles` database function. It currently returns only profiles with a `Verified` report.
+- Screenshots are saved in the private `evidence` bucket. The table keeps the file path, and the API returns a link that works for one hour.
 
 ## Testing locally
 Without a token, logged-in endpoints should return `401`:
