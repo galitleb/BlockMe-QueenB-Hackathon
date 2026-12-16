@@ -1,7 +1,8 @@
 import re
 from typing import Literal, Optional
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 from auth import get_current_user
@@ -27,6 +28,11 @@ COMPLAINT_TYPES = [
 @router.get("/complaint-types")
 def get_complaint_types():
     return COMPLAINT_TYPES
+
+
+EVIDENCE_BUCKET = "evidence"
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
+SIGNED_URL_SECONDS = 60 * 60  # 1 hour
 
 
 class ReportCreate(BaseModel):
@@ -89,4 +95,50 @@ def create_report(report: ReportCreate, current_user=Depends(get_current_user)):
         "id": created["id"],
         "profile_id": created["profile_id"],
         "created_at": to_utc_iso(created["created_at"]),
+    }
+
+
+def detect_image_type(content):
+    """Return "png" or "jpeg" by the file's first bytes, or None. A file name can lie."""
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    return None
+
+
+@router.post("/reports/{report_id}/evidence", status_code=status.HTTP_201_CREATED)
+def upload_evidence(report_id: int, file: UploadFile = File(...), current_user=Depends(get_current_user)):
+    """Attach a screenshot to one of the user's own reports (see POST /api/reports/:id/evidence)."""
+    found = supabase.table("reports").select("id, reporter_id").eq("id", report_id).execute().data
+    if not found:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if found[0]["reporter_id"] != current_user.id:
+        raise HTTPException(status_code=403, detail="This report belongs to another user")
+
+    # Read one byte more than allowed: enough to know the file is too big
+    content = file.file.read(MAX_FILE_SIZE + 1)
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail="File is larger than 5MB")
+    image_type = detect_image_type(content)
+    if image_type is None:
+        raise HTTPException(status_code=400, detail="File must be a png or jpeg image")
+
+    # A random name, so files never overwrite each other
+    path = f"{report_id}/{uuid4()}.{image_type}"
+    bucket = supabase.storage.from_(EVIDENCE_BUCKET)
+    bucket.upload(path, content, {"content-type": f"image/{image_type}"})
+
+    try:
+        # The table keeps the path. The link is temporary, so it is created on each request.
+        evidence = supabase.table("evidence").insert({"report_id": report_id, "file_url": path}).execute().data[0]
+    except Exception:
+        bucket.remove([path])  # don't leave a file that no report points to
+        raise
+
+    return {
+        "id": evidence["id"],
+        "report_id": evidence["report_id"],
+        "file_url": bucket.create_signed_url(path, SIGNED_URL_SECONDS)["signedURL"],
+        "created_at": to_utc_iso(evidence["created_at"]),
     }
