@@ -1,0 +1,955 @@
+console.log("BlockMe content.js loaded on:", window.location.hostname);
+
+const SOCIAL_HOSTS = ["instagram.com"];
+const STORAGE_KEY = "blockme_blocked_users";
+const REPORTS_STORAGE_KEY = "blockme_reports";
+
+// כאן הצוות של הבקאנד יכול להכניס את כתובות השרת כשיהיו מוכנות
+const API_CONFIG = {
+  REPORTS_URL: "",      // כתובת לשליחת דיווחים לדאטבייס (POST)
+  CHECK_MESSAGE_URL: "" // כתובת לבדיקת הודעה מול מודל ה-AI (אופציונלי)
+};
+
+// הורדנו את רשימת הדוגמאות לפי ההחלטה של הצוות (מודל AI בודק את ההודעות)
+let flaggedItems = [];
+let blockedUsers = [];
+let lastAlertSignature = "";
+let dismissedSignature = "";
+let lastPageKey = "";
+let checkTimer = null;
+const reportedKeys = new Set();
+const activeBannerMatches = new Set();
+
+function getReportKey(reportData = {}) {
+  return `${(reportData.username || "").toLowerCase()}::${(reportData.messageSnippet || "").trim()}`;
+}
+
+function isSocialPlatform() {
+  const host = window.location.hostname.toLowerCase();
+  return SOCIAL_HOSTS.some((domain) => host.includes(domain));
+}
+
+// בודק שאנחנו אך ורק באזור ההודעות (Direct) באינסטגרם ולא בפיד הציבורי
+function isMessagesPage() {
+  const host = window.location.hostname.toLowerCase();
+  const path = window.location.pathname.toLowerCase();
+
+  if (host.includes("instagram.com")) {
+    return path.includes("/direct/");
+  }
+  return false;
+}
+
+async function loadBlockedUsers() {
+  try {
+    if (chrome?.storage?.local) {
+      const stored = await chrome.storage.local.get(STORAGE_KEY);
+      if (Array.isArray(stored[STORAGE_KEY])) {
+        blockedUsers = stored[STORAGE_KEY]
+          .map((u) => String(u).trim().replace(/^@+/, ""))
+          .filter(Boolean);
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn("BlockMe storage read fallback:", err.message);
+  }
+
+  blockedUsers = [];
+}
+
+async function saveReportEntry(reportPayload) {
+  try {
+    if (chrome?.storage?.local) {
+      const stored = await chrome.storage.local.get(REPORTS_STORAGE_KEY);
+      const existing = Array.isArray(stored[REPORTS_STORAGE_KEY]) ? stored[REPORTS_STORAGE_KEY] : [];
+      const updated = [reportPayload, ...existing].slice(0, 100);
+      await chrome.storage.local.set({ [REPORTS_STORAGE_KEY]: updated });
+    }
+  } catch (err) {
+    console.warn("BlockMe failed to save report locally:", err.message);
+  }
+
+  // שליחה לשרת (יעביר לדאטבייס) כשכתובת ה-API מוגדרת
+  return sendReportToServer(reportPayload);
+}
+
+async function sendReportToServer(reportPayload) {
+  if (!API_CONFIG.REPORTS_URL) {
+    console.log("BlockMe report saved locally (waiting for server URL):", reportPayload);
+    return true;
+  }
+
+  try {
+    const response = await fetch(API_CONFIG.REPORTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reportPayload)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error ${response.status}`);
+    }
+    console.log("BlockMe report sent to server successfully.");
+    return true;
+  } catch (err) {
+    console.warn("BlockMe failed to send report to server:", err.message);
+    return false;
+  }
+}
+
+function cleanUsername(rawName = "") {
+  const cleaned = rawName.trim().replace(/^@+/, "");
+  if (!cleaned || cleaned.length > 40) return "";
+  if (cleaned.includes(" ") && cleaned.split(" ").length > 3) return "";
+  return cleaned;
+}
+
+function extractUsernameFromHref(href = "") {
+  const lowerHref = href.toLowerCase();
+  if (
+    lowerHref.startsWith("/p/") ||
+    lowerHref.startsWith("/reel/") ||
+    lowerHref.startsWith("/reels/") ||
+    lowerHref.startsWith("/explore/") ||
+    lowerHref.startsWith("/direct/") ||
+    lowerHref.startsWith("/accounts/") ||
+    lowerHref.startsWith("/tag/") ||
+    lowerHref.startsWith("/music/")
+  ) {
+    return "";
+  }
+
+  const normalizedHref = lowerHref.replace(/^\/@/, "/");
+  const parts = normalizedHref.split("/").filter(Boolean);
+  if (parts.length === 1 && !parts[0].startsWith("video") && !parts[0].startsWith("photo")) {
+    return cleanUsername(parts[0]);
+  }
+  return "";
+}
+
+function findConversationPeerUsername() {
+  if (!isMessagesPage()) return "";
+
+  const headerLinks = Array.from(
+    document.querySelectorAll('header a[href^="/"], [role="main"] a[href^="/"]')
+  );
+  for (const link of headerLinks) {
+    const rect = link.getBoundingClientRect();
+    if (rect.top > 220) continue;
+    const fromHref = extractUsernameFromHref(link.getAttribute("href") || "");
+    if (fromHref) return fromHref;
+    const fromText = cleanUsername(link.innerText || "");
+    if (fromText) return fromText;
+  }
+
+  const mainText = document.querySelector('[role="main"]')?.innerText || "";
+  const lines = mainText.split("\n").map((l) => l.trim()).filter(Boolean);
+  for (const line of lines.slice(0, 10)) {
+    const igMatch = line.match(/([a-zA-Z0-9._]{2,30})\s*·\s*instagram/i);
+    if (igMatch && igMatch[1]) return cleanUsername(igMatch[1]);
+
+    const simpleHandle = line.match(/^@?([a-zA-Z0-9._]{2,30})$/);
+    if (simpleHandle && simpleHandle[1]) return cleanUsername(simpleHandle[1]);
+  }
+
+  return "";
+}
+
+function findUsernameNearElement(container) {
+  if (!container) return "";
+
+  const links = container.querySelectorAll('a[href^="/"]');
+  for (const link of links) {
+    const fromText = cleanUsername(link.innerText || "");
+    if (fromText) return fromText;
+
+    const fromHref = extractUsernameFromHref(link.getAttribute("href") || "");
+    if (fromHref) return fromHref;
+  }
+
+  let parent = container.parentElement;
+  let depth = 0;
+  while (parent && depth < 5) {
+    const parentLinks = parent.querySelectorAll('a[href^="/"]');
+    for (const parentLink of parentLinks) {
+      const fromHref = extractUsernameFromHref(parentLink.getAttribute("href") || "");
+      if (fromHref) return fromHref;
+
+      const fromText = cleanUsername(parentLink.innerText || "");
+      if (fromText) return fromText;
+    }
+    parent = parent.parentElement;
+    depth += 1;
+  }
+
+  return findConversationPeerUsername();
+}
+
+function extractProfileUrlNearElement(container) {
+  const baseOrigin = "https://www.instagram.com";
+
+  const candidateLinks = [];
+  if (container) {
+    candidateLinks.push(...container.querySelectorAll('a[href^="/"], a[href^="http"]'));
+    let parent = container.parentElement;
+    let depth = 0;
+    while (parent && depth < 5) {
+      candidateLinks.push(...parent.querySelectorAll('a[href^="/"], a[href^="http"]'));
+      parent = parent.parentElement;
+      depth += 1;
+    }
+  }
+
+  for (const link of candidateLinks) {
+    const rawHref = (link.getAttribute("href") || "").trim();
+    if (!rawHref) continue;
+
+    try {
+      const url = new URL(rawHref, baseOrigin);
+      const pathname = url.pathname.toLowerCase();
+      if (
+        pathname.startsWith("/p/") ||
+        pathname.startsWith("/reel/") ||
+        pathname.startsWith("/reels/") ||
+        pathname.startsWith("/explore/") ||
+        pathname.startsWith("/direct/") ||
+        pathname.startsWith("/accounts/") ||
+        pathname.startsWith("/tag/") ||
+        pathname.startsWith("/music/")
+      ) {
+        continue;
+      }
+
+      const cleanPath = pathname.replace(/^\/@/, "/").split("/").filter(Boolean);
+      if (cleanPath.length === 1) {
+        return `${baseOrigin}/${cleanPath[0]}/`;
+      }
+    } catch (_err) {
+      // מתעלמים מקישורים לא תקינים
+    }
+  }
+
+  const peerUsername = findConversationPeerUsername();
+  return peerUsername ? `${baseOrigin}/${peerUsername}/` : "";
+}
+
+function isOutgoingMessage(el) {
+  if (!el || !isMessagesPage()) return false;
+
+  const rect = el.getBoundingClientRect();
+  const chatPaneWidth = window.innerWidth * 0.55;
+  if (rect.width <= 0 || chatPaneWidth <= 0) return false;
+
+  const centerRatio = (rect.left + rect.width / 2) / chatPaneWidth;
+  return centerRatio < 0.45;
+}
+
+function isDateOrTimeText(text = "") {
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+  if (!trimmed) return true;
+
+  if (/^\d{1,2}:\d{2}(\s?(am|pm))?$/i.test(trimmed)) return true;
+  if (/^\d{1,2}[./-]\d{1,2}([./-]\d{2,4})?(\s*,?\s*\d{1,2}:\d{2})?$/.test(trimmed)) return true;
+  if (/^(היום|אתמול|שלשום|השבוע|שבוע שעבר|החודש|חודש שעבר|הודעה\.\.\.)/i.test(trimmed)) return true;
+  if (/^(לפני\s+\S+|פעיל\/ה\s+לפני|active\s+\d+|today|yesterday|\d+\s*(m|h|d|w)\s*(ago)?)/i.test(lower)) return true;
+
+  const hasHebrewMonth =
+    /(ינו'|פבר'|מרץ|אפר'|מאי|יוני|יולי|אוג'|ספט'|אוק'|נוב'|דצמ'|ינואר|פברואר|אפריל|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/.test(trimmed);
+  const hasEnglishMonth =
+    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(lower);
+
+  if ((hasHebrewMonth || hasEnglishMonth) && trimmed.length <= 45) return true;
+  return false;
+}
+
+function isProfileHeaderOrCard(el, text = "") {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  if (el?.closest("header, h1, h2, h3, h4")) return true;
+  if (/·\s*instagram$/i.test(trimmed)) return true;
+
+  const rect = el?.getBoundingClientRect();
+  const nearbyText = el?.parentElement?.parentElement?.innerText || "";
+  const isInsideProfileCard = /·\s*instagram/i.test(nearbyText);
+  const hasImage = Boolean(el?.querySelector("img") || el?.parentElement?.parentElement?.querySelector("img"));
+
+  if (rect && rect.height < 110 && trimmed.length <= 35 && (hasImage || isInsideProfileCard)) {
+    return true;
+  }
+
+  const directLink = el?.closest('a[href^="/"]');
+  if (directLink && rect && rect.height < 70 && trimmed.length <= 35) {
+    const href = directLink.getAttribute("href") || "";
+    if (extractUsernameFromHref(href)) return true;
+  }
+
+  return false;
+}
+
+function isGenericUiOrSystemBlock(el, text = "") {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (isDateOrTimeText(trimmed)) return true;
+  if (isProfileHeaderOrCard(el, trimmed)) return true;
+
+  const lines = trimmed.split("\n").map((l) => l.trim()).filter(Boolean);
+  const hasProfileLink = Boolean(el?.querySelector('a[href^="/"]'));
+  if (lines.length >= 2 && !hasProfileLink && trimmed.length < 180) return true;
+
+  return false;
+}
+
+function hasMeaningfulMessageContent(el, text = "") {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  const rect = el?.getBoundingClientRect();
+  if (!rect || rect.width < 20 || rect.height < 12) return false;
+
+  const hasOnlyEmojisOrShortNoise = /^[\p{Emoji}\p{P}\s]{1,6}$/u.test(trimmed);
+  if (hasOnlyEmojisOrShortNoise) return false;
+
+  return true;
+}
+
+function extractConversationMessages() {
+  if (!document.body || !isMessagesPage()) return [];
+
+  const seenKeys = new Set();
+  const extracted = [];
+
+  const autoDirs = Array.from(document.querySelectorAll('[dir="auto"]'));
+  for (const el of autoDirs) {
+    if (
+      !el ||
+      el.closest("#blockme-banner, .blockme-blocked-placeholder, .blockme-hide-again-btn")
+    ) {
+      continue;
+    }
+    if (el.getAttribute("data-blockme-revealed") === "true") continue;
+    if (el.querySelector('[dir="auto"]')) continue;
+    if (el.closest('button, [role="button"], nav, aside, header, h1, h2, h3, h4, [contenteditable="true"]')) {
+      continue;
+    }
+
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 170) continue;
+    if (rect.left > window.innerWidth * 0.55) continue;
+    if (isOutgoingMessage(el)) continue;
+
+    const text = (el.innerText || "").trim();
+    if (!text || text.length > 1000) continue;
+    if (isGenericUiOrSystemBlock(el, text)) continue;
+    if (!hasMeaningfulMessageContent(el, text)) continue;
+
+    const username = findUsernameNearElement(el) || "משתמש לא מזוהה";
+    const dedupeKey = `${username}::${text}`;
+
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
+    extracted.push({
+      username,
+      text,
+      element: el
+    });
+  }
+
+  return extracted;
+}
+
+function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAnyway) {
+  const placeholder = document.createElement("div");
+  placeholder.className = "blockme-blocked-placeholder";
+  placeholder.style.display = "flex";
+  placeholder.style.alignItems = "center";
+  placeholder.style.justifyContent = "space-between";
+  placeholder.style.gap = "10px";
+  placeholder.style.padding = "10px 12px";
+  placeholder.style.margin = "6px 0";
+  placeholder.style.borderRadius = "14px";
+  placeholder.style.border = "1px solid #abd8ec";
+  placeholder.style.background = "linear-gradient(135deg, #eaf6fc 0%, #c6e8f7 100%)";
+  placeholder.style.boxShadow = "0 4px 14px rgba(105, 155, 198, 0.14)";
+  placeholder.style.color = "#2d2b3a";
+  placeholder.style.fontSize = "12px";
+  placeholder.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  placeholder.style.direction = "rtl";
+  placeholder.style.textAlign = "right";
+  placeholder.style.maxWidth = "380px";
+
+  const textWrap = document.createElement("div");
+  textWrap.style.display = "flex";
+  textWrap.style.flexDirection = "column";
+  textWrap.style.gap = "2px";
+
+  const titleEl = document.createElement("span");
+  titleEl.innerText = titleText;
+  titleEl.style.fontWeight = "700";
+  titleEl.style.color = "#2d2b3a";
+  titleEl.style.lineHeight = "1.35";
+
+  const subEl = document.createElement("span");
+  subEl.innerText = subtitleText;
+  subEl.style.fontSize = "11px";
+  subEl.style.fontWeight = "500";
+  subEl.style.color = "#4b6587";
+  subEl.style.lineHeight = "1.3";
+
+  textWrap.appendChild(titleEl);
+  textWrap.appendChild(subEl);
+
+  const actionsWrap = document.createElement("div");
+  actionsWrap.style.display = "flex";
+  actionsWrap.style.alignItems = "center";
+  actionsWrap.style.gap = "6px";
+  actionsWrap.style.flexShrink = "0";
+
+  const showBtn = document.createElement("button");
+  showBtn.type = "button";
+  showBtn.innerText = "הצג בכל זאת";
+  showBtn.style.backgroundColor = "#ffffff";
+  showBtn.style.color = "#6f55c7";
+  showBtn.style.border = "1px solid #c9bdf7";
+  showBtn.style.borderRadius = "999px";
+  showBtn.style.padding = "5px 10px";
+  showBtn.style.fontSize = "11px";
+  showBtn.style.fontWeight = "600";
+  showBtn.style.cursor = "pointer";
+  showBtn.style.whiteSpace = "nowrap";
+
+  showBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onShowAnyway();
+  });
+
+  const reportBtn = document.createElement("button");
+  reportBtn.type = "button";
+  const alreadyReported = reportedKeys.has(getReportKey(reportData));
+
+  if (alreadyReported) {
+    reportBtn.disabled = true;
+    reportBtn.innerText = "דווח ✓";
+    reportBtn.style.backgroundColor = "#34a878";
+    subEl.innerText = "הדיווח נשלח ונשמר";
+  } else {
+    reportBtn.innerText = "דווח";
+    reportBtn.style.backgroundColor = "#9b74ec";
+  }
+
+  reportBtn.style.color = "#ffffff";
+  reportBtn.style.border = "none";
+  reportBtn.style.borderRadius = "999px";
+  reportBtn.style.padding = "5px 10px";
+  reportBtn.style.fontSize = "11px";
+  reportBtn.style.fontWeight = "600";
+  reportBtn.style.cursor = alreadyReported ? "default" : "pointer";
+  reportBtn.style.whiteSpace = "nowrap";
+
+  reportBtn.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (reportBtn.disabled) return;
+
+    reportBtn.disabled = true;
+    reportBtn.innerText = "דווח ✓";
+    reportBtn.style.backgroundColor = "#34a878";
+    subEl.innerText = "שולח דיווח...";
+
+    const ok = await saveReportEntry({
+      ...reportData,
+      reportedAt: new Date().toISOString(),
+      platform: window.location.hostname,
+      url: window.location.href
+    });
+
+    if (ok) {
+      reportedKeys.add(getReportKey(reportData));
+      reportBtn.style.cursor = "default";
+      subEl.innerText = "הדיווח נשלח ונשמר";
+    } else {
+      reportBtn.disabled = false;
+      reportBtn.innerText = "דווח";
+      reportBtn.style.backgroundColor = "#9b74ec";
+      subEl.innerText = "השליחה נכשלה, נסי שוב";
+    }
+  });
+
+  actionsWrap.appendChild(showBtn);
+  actionsWrap.appendChild(reportBtn);
+
+  placeholder.appendChild(textWrap);
+  placeholder.appendChild(actionsWrap);
+
+  return placeholder;
+}
+
+function createHideAgainButton(onHideAgain) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "blockme-hide-again-btn";
+  btn.innerText = "הסתר שוב";
+  btn.style.display = "inline-block";
+  btn.style.marginTop = "4px";
+  btn.style.backgroundColor = "#dff3fb";
+  btn.style.color = "#5b4b9e";
+  btn.style.border = "1px solid #bfe2f1";
+  btn.style.borderRadius = "999px";
+  btn.style.padding = "2px 8px";
+  btn.style.fontSize = "10.5px";
+  btn.style.fontWeight = "600";
+  btn.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  btn.style.lineHeight = "1.3";
+  btn.style.cursor = "pointer";
+  btn.style.whiteSpace = "nowrap";
+
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onHideAgain();
+  });
+
+  return btn;
+}
+
+function getItemLabel(item) {
+  if (typeof item === "string") return item;
+  return item.word || item.term || item.username || item.account || "";
+}
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasExactMatch(pageText, rawTerm) {
+  const term = rawTerm.trim().toLowerCase();
+  if (!term) return false;
+
+  if (term.startsWith("@")) {
+    const pattern = new RegExp(
+      `(^|[^a-zA-Z0-9_.])${escapeRegex(term)}(?=$|[^a-zA-Z0-9_.])`,
+      "i"
+    );
+    return pattern.test(pageText);
+  }
+
+  const pattern = new RegExp(
+    `(^|[^\\p{L}\\p{N}_])${escapeRegex(term)}(?=$|[^\\p{L}\\p{N}_])`,
+    "iu"
+  );
+  return pattern.test(pageText);
+}
+
+function hideElementWithPlaceholder(element, titleText, subtitleText, reportData, forceUpdate = false) {
+  if (!element || element === document.body) return false;
+  if (
+    element.closest("#blockme-banner, .blockme-blocked-placeholder, .blockme-hide-again-btn")
+  ) {
+    return false;
+  }
+  if (element.getAttribute("data-blockme-revealed") === "true") return false;
+
+  const existingNext = element.nextElementSibling;
+  const alreadyHasPlaceholder =
+    existingNext && existingNext.classList.contains("blockme-blocked-placeholder");
+
+  if (alreadyHasPlaceholder && !forceUpdate) return true;
+  if (alreadyHasPlaceholder && forceUpdate) existingNext.remove();
+
+  const previousDisplay = element.style.display;
+  const previousVisibility = element.style.visibility;
+  const previousOpacity = element.style.opacity;
+
+  let hideAgainBtn = null;
+  let placeholder = null;
+
+  const applyHiddenState = () => {
+    element.style.setProperty("display", "none", "important");
+    element.setAttribute("data-blockme-hidden", "true");
+    element.setAttribute("data-blockme-revealed", "false");
+
+    if (hideAgainBtn) {
+      hideAgainBtn.remove();
+      hideAgainBtn = null;
+    }
+
+    placeholder = createBlockedPlaceholder(titleText, subtitleText, reportData, () => {
+      element.setAttribute("data-blockme-hidden", "false");
+      element.setAttribute("data-blockme-revealed", "true");
+      element.style.removeProperty("display");
+      element.style.removeProperty("visibility");
+      element.style.removeProperty("opacity");
+
+      if (previousDisplay && previousDisplay !== "none") element.style.display = previousDisplay;
+      if (previousVisibility && previousVisibility !== "hidden") element.style.visibility = previousVisibility;
+      if (previousOpacity && previousOpacity !== "0") element.style.opacity = previousOpacity;
+
+      if (placeholder) {
+        placeholder.remove();
+        placeholder = null;
+      }
+
+      hideAgainBtn = createHideAgainButton(() => applyHiddenState());
+      element.insertAdjacentElement("afterend", hideAgainBtn);
+    });
+
+    element.insertAdjacentElement("afterend", placeholder);
+  };
+
+  applyHiddenState();
+  return true;
+}
+
+function processMessagesSafety(
+  messages,
+  usersToHide = blockedUsers,
+  itemsToCheck = flaggedItems,
+  forceUpdate = false
+) {
+  const normalizedBlocked = new Set(
+    (usersToHide || [])
+      .map((u) => String(u).toLowerCase().replace(/^@+/, "").trim())
+      .filter(Boolean)
+  );
+
+  let hiddenCount = 0;
+  const matchedDetailsMap = new Map();
+  const visibleMessages = [];
+
+  messages.forEach(({ username, text, element }) => {
+    if (isDateOrTimeText(text) || isProfileHeaderOrCard(element, text)) {
+      if (element?.getAttribute("data-blockme-hidden") !== "true") {
+        visibleMessages.push({ username, text, element });
+      }
+      return;
+    }
+
+    const cleanUser = (username || "").toLowerCase().replace(/^@+/, "").trim();
+    const hasKnownUser = cleanUser && cleanUser !== "משתמש לא מזוהה";
+    const userLabel = hasKnownUser ? `@${cleanUser}` : "משתמש לא מזוהה";
+    const isBlockedUser = hasKnownUser && normalizedBlocked.has(cleanUser);
+    const profileUrl = extractProfileUrlNearElement(element);
+
+    const matchedTermsForMsg = (itemsToCheck || [])
+      .map(getItemLabel)
+      .filter(Boolean)
+      .filter((term) => hasExactMatch(text, term));
+
+    if (isBlockedUser) {
+      const didHide = hideElementWithPlaceholder(
+        element,
+        `${userLabel} · המשתמש הזה חסום`,
+        "הודעה ממשתמש חסום הוסתרה",
+        {
+          reason: "blocked_user",
+          username: cleanUser,
+          profileUrl,
+          messageSnippet: text.slice(0, 250)
+        },
+        forceUpdate
+      );
+      if (didHide) hiddenCount += 1;
+      return;
+    }
+
+    if (matchedTermsForMsg.length > 0 && element?.getAttribute("data-blockme-revealed") !== "true") {
+      const didHide = hideElementWithPlaceholder(
+        element,
+        `${userLabel} · הודעה מוסתרת`,
+        "הודעה שזוהתה כפוגענית הוסתרה",
+        {
+          reason: "flagged_content",
+          username: hasKnownUser ? cleanUser : "",
+          profileUrl,
+          matchedTerms: matchedTermsForMsg,
+          messageSnippet: text.slice(0, 250)
+        },
+        forceUpdate
+      );
+      if (didHide) hiddenCount += 1;
+
+      matchedTermsForMsg.forEach((term) => {
+        if (!matchedDetailsMap.has(term)) matchedDetailsMap.set(term, new Set());
+        if (username) matchedDetailsMap.get(term).add(username);
+      });
+      return;
+    }
+
+    if (element?.getAttribute("data-blockme-hidden") !== "true") {
+      visibleMessages.push({ username, text, element });
+    }
+  });
+
+  const matchedDetails = Array.from(matchedDetailsMap.entries()).map(([term, usersSet]) => ({
+    term,
+    usernames: Array.from(usersSet)
+  }));
+
+  const matches = matchedDetails.map((d) => d.term);
+
+  return {
+    isFlagged: matches.length > 0,
+    matches,
+    matchedDetails,
+    messages,
+    visibleMessages,
+    hiddenCount,
+    count: matches.length
+  };
+}
+
+function buildPageSignature(matches) {
+  const pageKey = `${window.location.origin}${window.location.pathname}`;
+  const itemsKey = matches
+    .map(getItemLabel)
+    .filter(Boolean)
+    .map((s) => s.toLowerCase())
+    .sort()
+    .join("|");
+
+  return `${pageKey}::${itemsKey}`;
+}
+
+function removeExistingBanner() {
+  const existing = document.getElementById("blockme-banner");
+  if (existing) existing.remove();
+}
+
+function showBlockMeBanner(labelsList) {
+  const labels = (labelsList || []).map(getItemLabel).filter(Boolean);
+  if (labels.length === 0) return;
+
+  const existingBanner = document.getElementById("blockme-banner");
+  if (existingBanner) {
+    const tagEl = existingBanner.querySelector("[data-blockme-alert-tag]");
+    const itemsEl = existingBanner.querySelector("[data-blockme-items-text]");
+    if (tagEl) tagEl.innerText = `${labels.length} התאמות`;
+    if (itemsEl) itemsEl.innerText = labels.join(", ");
+    return;
+  }
+
+  const banner = document.createElement("div");
+  banner.id = "blockme-banner";
+  banner.style.position = "fixed";
+  banner.style.bottom = "20px";
+  banner.style.right = "20px";
+  banner.style.zIndex = "999999";
+  banner.style.maxWidth = "340px";
+  banner.style.background = "linear-gradient(155deg, #e7f5fc 0%, #b8e2f4 100%)";
+  banner.style.color = "#2d2b3a";
+  banner.style.border = "1.5px solid #a3d3e9";
+  banner.style.borderLeft = "5px solid #9b74ec";
+  banner.style.borderRadius = "16px";
+  banner.style.padding = "14px 16px";
+  banner.style.boxShadow = "0 10px 28px rgba(105, 155, 198, 0.22)";
+  banner.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  banner.style.direction = "rtl";
+  banner.style.textAlign = "right";
+
+  const header = document.createElement("div");
+  header.style.display = "flex";
+  header.style.alignItems = "center";
+  header.style.justifyContent = "space-between";
+  header.style.gap = "10px";
+  header.style.marginBottom = "8px";
+
+  const titleWrap = document.createElement("div");
+  titleWrap.style.display = "flex";
+  titleWrap.style.alignItems = "center";
+  titleWrap.style.gap = "8px";
+
+  const badge = document.createElement("span");
+  badge.innerText = "BlockMe";
+  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
+  badge.style.color = "#ffffff";
+  badge.style.fontSize = "12px";
+  badge.style.fontWeight = "700";
+  badge.style.padding = "3px 9px";
+  badge.style.borderRadius = "999px";
+
+  const alertTag = document.createElement("span");
+  alertTag.setAttribute("data-blockme-alert-tag", "true");
+  alertTag.innerText = `${labels.length} התאמות`;
+  alertTag.style.backgroundColor = "#bce3f4";
+  alertTag.style.color = "#2f4d6d";
+  alertTag.style.fontSize = "12px";
+  alertTag.style.fontWeight = "600";
+  alertTag.style.padding = "2px 8px";
+  alertTag.style.borderRadius = "999px";
+
+  titleWrap.appendChild(badge);
+  titleWrap.appendChild(alertTag);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.innerText = "×";
+  closeBtn.setAttribute("aria-label", "סגור התראה");
+  closeBtn.style.background = "#ffffff";
+  closeBtn.style.color = "#6f55c7";
+  closeBtn.style.border = "1px solid #c9bdf7";
+  closeBtn.style.borderRadius = "8px";
+  closeBtn.style.width = "26px";
+  closeBtn.style.height = "26px";
+  closeBtn.style.cursor = "pointer";
+  closeBtn.style.fontSize = "16px";
+  closeBtn.style.lineHeight = "1";
+  closeBtn.style.fontWeight = "700";
+
+  closeBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dismissedSignature = lastAlertSignature;
+    removeExistingBanner();
+  });
+
+  header.appendChild(titleWrap);
+  header.appendChild(closeBtn);
+
+  const message = document.createElement("div");
+  message.innerText = "זוהה שיח פוגעני בהודעה והוסתר:";
+  message.style.fontSize = "13px";
+  message.style.fontWeight = "600";
+  message.style.color = "#2d2b3a";
+  message.style.marginBottom = "6px";
+
+  const itemsText = document.createElement("div");
+  itemsText.setAttribute("data-blockme-items-text", "true");
+  itemsText.innerText = labels.join(", ");
+  itemsText.style.fontSize = "13px";
+  itemsText.style.color = "#4a4859";
+  itemsText.style.backgroundColor = "#f3fafe";
+  itemsText.style.border = "1px solid #bfe2f1";
+  itemsText.style.padding = "8px 10px";
+  itemsText.style.borderRadius = "10px";
+
+  banner.appendChild(header);
+  banner.appendChild(message);
+  banner.appendChild(itemsText);
+
+  document.body.appendChild(banner);
+}
+
+function runCheck(forceShow = false, forceUpdate = false) {
+  if (!isSocialPlatform() || !isMessagesPage()) {
+    removeExistingBanner();
+    return;
+  }
+
+  const currentPageKey = `${window.location.origin}${window.location.pathname}`;
+  if (lastPageKey && lastPageKey !== currentPageKey) {
+    activeBannerMatches.clear();
+    dismissedSignature = "";
+    lastAlertSignature = "";
+    removeExistingBanner();
+  }
+  lastPageKey = currentPageKey;
+
+  const messages = extractConversationMessages();
+  const result = processMessagesSafety(messages, blockedUsers, flaggedItems, forceUpdate);
+
+  if (!result.isFlagged) return;
+
+  result.matches.forEach((m) => {
+    const label = getItemLabel(m);
+    if (label) activeBannerMatches.add(label);
+  });
+
+  const combinedLabels = Array.from(activeBannerMatches);
+  const signature = buildPageSignature(combinedLabels);
+
+  if (!forceShow && signature === dismissedSignature) return;
+
+  const bannerAlreadyVisible = Boolean(document.getElementById("blockme-banner"));
+  if (!forceShow && signature === lastAlertSignature && bannerAlreadyVisible) return;
+
+  lastAlertSignature = signature;
+  showBlockMeBanner(combinedLabels);
+}
+
+function scheduleCheck() {
+  if (!isSocialPlatform() || !isMessagesPage()) return;
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(() => runCheck(false, false), 700);
+}
+
+async function initContentScript() {
+  await loadBlockedUsers();
+  runCheck(false, false);
+
+  if (isSocialPlatform() && document.body) {
+    const observer = new MutationObserver(() => {
+      scheduleCheck();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+}
+
+if (document.readyState === "complete") {
+  initContentScript();
+} else {
+  window.addEventListener("load", initContentScript, { once: true });
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || !message.type) return;
+
+  if (message.type === "BLOCKME_BLOCKED_UPDATED") {
+    blockedUsers = Array.isArray(message.blockedUsers)
+      ? message.blockedUsers.map((u) => String(u).trim().replace(/^@+/, "")).filter(Boolean)
+      : [];
+
+    dismissedSignature = "";
+    lastAlertSignature = "";
+    runCheck(true, true);
+
+    const messages = extractConversationMessages();
+    const result = processMessagesSafety(messages, blockedUsers, flaggedItems, true);
+    const labels = result.matches.map(getItemLabel).filter(Boolean);
+
+    sendResponse({
+      isSupported: isSocialPlatform() && isMessagesPage(),
+      isFlagged: result.isFlagged || result.hiddenCount > 0,
+      count: result.count + result.hiddenCount,
+      labels
+    });
+    return true;
+  }
+
+  if (message.type === "BLOCKME_GET_STATUS") {
+    if (!isSocialPlatform() || !isMessagesPage()) {
+      sendResponse({ isSupported: false, isFlagged: false, count: 0, labels: [] });
+      return;
+    }
+
+    const messages = extractConversationMessages();
+    const result = processMessagesSafety(messages, blockedUsers, flaggedItems, false);
+    const labels = result.matches.map(getItemLabel).filter(Boolean);
+
+    if (message.forceShow && result.isFlagged) {
+      result.matches.forEach((m) => {
+        const label = getItemLabel(m);
+        if (label) activeBannerMatches.add(label);
+      });
+      const combinedLabels = Array.from(activeBannerMatches);
+      dismissedSignature = "";
+      lastAlertSignature = buildPageSignature(combinedLabels);
+      showBlockMeBanner(combinedLabels);
+    }
+
+    sendResponse({
+      isSupported: true,
+      isFlagged: result.isFlagged || result.hiddenCount > 0,
+      count: result.count + result.hiddenCount,
+      labels
+    });
+    return true;
+  }
+});
