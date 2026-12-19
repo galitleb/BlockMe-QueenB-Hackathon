@@ -22,7 +22,6 @@ LANGUAGE sql STABLE AS $function$
         SELECT 1
         FROM public.reports r
         WHERE r.profile_id = p.id
-        AND r.status = 'Verified'
     )
     AND (
         LOWER(p.username) = LOWER(search_term)
@@ -48,7 +47,6 @@ LANGUAGE sql STABLE AS $function$
     SELECT r.complaint_type, COUNT(*)
     FROM public.reports r
     WHERE r.profile_id = target_profile_id
-    AND r.status = 'Verified'
     GROUP BY r.complaint_type;
 $function$;
 COMMIT;
