@@ -51,15 +51,17 @@ BEGIN
                    WHERE p.id = verified_profile) THEN
         RAISE EXCEPTION 'Fuzzy search test failed';
     END IF;
-    IF EXISTS (SELECT 1 FROM public.search_profiles('besafe_seed_999') p
+    IF NOT EXISTS (SELECT 1 FROM public.search_profiles('besafe_seed_999') p
                WHERE p.id = pending_profile) THEN
-        RAISE EXCEPTION 'Pending-only profile should not appear under current policy';
+    RAISE EXCEPTION 'Pending-only profile should appear';
     END IF;
-    IF (SELECT count(*) FROM public.get_profile_summary(verified_profile)) <> 1
-       OR NOT EXISTS (SELECT 1 FROM public.get_profile_summary(verified_profile) s
-                      WHERE s.complaint_type = 'harassment' AND s.reports_count = 1) THEN
-        RAISE EXCEPTION 'Summary test failed';
-    END IF;
+    IF (SELECT count(*) FROM public.get_profile_summary(verified_profile)) <> 2
+   OR NOT EXISTS (SELECT 1 FROM public.get_profile_summary(verified_profile) s
+                  WHERE s.complaint_type = 'harassment' AND s.reports_count = 1)
+   OR NOT EXISTS (SELECT 1 FROM public.get_profile_summary(verified_profile) s
+                  WHERE s.complaint_type = 'impersonation' AND s.reports_count = 1) THEN
+    RAISE EXCEPTION 'Summary test failed';
+END IF;
 END;
 $$;
 
