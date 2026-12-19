@@ -92,6 +92,10 @@ body {
   cursor: pointer;
   padding: 0;
 }
+.toggle-signup {
+  display: block;
+  margin-top: 8px;
+}
 .block-form {
   display: flex;
   gap: 6px;

@@ -15,14 +15,16 @@
 
     <!-- התחברות: מוצג רק כשלא מחוברים -->
     <section id="login-card" class="card hidden">
-      <h2>התחברות</h2>
-      <p class="status-text">התחברי עם אותו חשבון של אפליקציית BlockMe.</p>
+      <h2 id="login-title">התחברות</h2>
+      <p id="login-hint" class="status-text">התחברי עם אותו חשבון של אפליקציית BlockMe.</p>
       <form id="login-form" class="login-form">
         <input id="email-input" type="email" placeholder="אימייל" autocomplete="email" required />
         <input id="password-input" type="password" placeholder="סיסמה" autocomplete="current-password" required />
-        <button type="submit" class="primary-btn">התחברי</button>
+        <button id="login-submit" type="submit" class="primary-btn">התחברי</button>
       </form>
       <p id="login-error" class="error-text"></p>
+      <!-- מעבר בין התחברות להרשמה -->
+      <button id="toggle-signup" type="button" class="link-btn toggle-signup">אין לך חשבון? להרשמה</button>
     </section>
 
     <!-- מחוברת: מוצג רק כשמחוברים -->

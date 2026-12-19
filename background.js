@@ -65,6 +65,25 @@ async function login(email, password) {
   return supabaseAuth("password", { email, password });
 }
 
+// הרשמה: יוצרים חשבון חדש ב-Supabase (אותו חשבון שעובד גם באפליקציה)
+async function signup(email, password) {
+  const response = await fetch(`${CONFIG.SUPABASE_URL}/auth/v1/signup`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: CONFIG.SUPABASE_PUBLISHABLE_KEY
+    },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error_description || data.msg || "ההרשמה נכשלה");
+  }
+  // אם אין צורך באישור במייל, Supabase מחזיר טוקן ואנחנו מחוברים מיד
+  if (data.access_token) return { session: await saveSession(data), needsConfirm: false };
+  return { session: null, needsConfirm: true };
+}
+
 async function logout() {
   await chrome.storage.local.remove(SESSION_KEY);
 }
@@ -123,6 +142,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then((s) => sendResponse({ ok: true, email: s.email }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true; // התשובה תגיע אחר כך (async)
+  }
+
+  if (message.type === "BLOCKME_SIGNUP") {
+    signup(message.email, message.password)
+      .then((r) => sendResponse({ ok: true, email: r.session?.email || "", needsConfirm: r.needsConfirm }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
   }
 
   if (message.type === "BLOCKME_LOGOUT") {

@@ -15,11 +15,16 @@ const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email-input");
 const passwordInput = document.getElementById("password-input");
 const loginError = document.getElementById("login-error");
+const loginTitle = document.getElementById("login-title");
+const loginHint = document.getElementById("login-hint");
+const loginSubmit = document.getElementById("login-submit");
+const toggleSignupBtn = document.getElementById("toggle-signup");
 const accountCard = document.getElementById("account-card");
 const accountEmail = document.getElementById("account-email");
 const logoutBtn = document.getElementById("logout-btn");
 
 let isLoggedIn = false;
+let isSignupMode = false; // false = התחברות, true = הרשמה
 
 function normalizeUsername(raw = "") {
   return raw.trim().replace(/^@+/, "").toLowerCase();
@@ -55,18 +60,47 @@ function renderLoginState(loggedIn, email = "") {
   accountEmail.innerText = loggedIn ? `מחוברת: ${email}` : "";
 }
 
+// מחליף בין מסך התחברות למסך הרשמה
+function setSignupMode(on) {
+  isSignupMode = on;
+  loginError.innerText = "";
+  loginTitle.innerText = on ? "הרשמה" : "התחברות";
+  loginHint.innerText = on
+    ? "יוצרים חשבון חדש. אותו חשבון יעבוד גם באפליקציית BlockMe."
+    : "התחברי עם אותו חשבון של אפליקציית BlockMe.";
+  loginSubmit.innerText = on ? "הרשמי" : "התחברי";
+  passwordInput.autocomplete = on ? "new-password" : "current-password";
+  toggleSignupBtn.innerText = on ? "כבר יש לך חשבון? להתחברות" : "אין לך חשבון? להרשמה";
+}
+
+toggleSignupBtn.addEventListener("click", () => setSignupMode(!isSignupMode));
+
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginError.innerText = "";
+
+  if (isSignupMode && passwordInput.value.length < 6) {
+    loginError.innerText = "הסיסמה צריכה להיות לפחות 6 תווים.";
+    return;
+  }
+
   const response = await sendToBackground({
-    type: "BLOCKME_LOGIN",
+    type: isSignupMode ? "BLOCKME_SIGNUP" : "BLOCKME_LOGIN",
     email: emailInput.value.trim(),
     password: passwordInput.value
   });
   if (!response || !response.ok) {
-    loginError.innerText = "ההתחברות נכשלה. בדקי את האימייל והסיסמה.";
+    loginError.innerText = isSignupMode
+      ? `ההרשמה נכשלה: ${response?.error || "נסי שוב"}`
+      : "ההתחברות נכשלה. בדקי את האימייל והסיסמה.";
     return;
   }
+  if (response.needsConfirm) {
+    setSignupMode(false);
+    loginError.innerText = "נשלח אלייך מייל לאישור. אחרי האישור אפשר להתחבר כאן.";
+    return;
+  }
+  setSignupMode(false);
   passwordInput.value = "";
   renderLoginState(true, response.email);
   await syncBlockedFromServer();
@@ -159,9 +193,17 @@ async function removeBlockedUser(username) {
   renderBlockedList(updated);
 
   if (isLoggedIn) {
-    const ids = await getStoredIds();
-    if (ids[target]) {
-      await callApi(`/api/blocklist/${ids[target]}`, "DELETE");
+    let profileId = (await getStoredIds())[target];
+    // משתמש שנוסף מכפתור "דווח" עוד לא נמצא אצלנו עם id, אז שואלים את השרת
+    if (!profileId) {
+      const response = await callApi("/api/blocklist");
+      const match = response?.ok
+        ? response.data.find((item) => item.platform === PLATFORM && item.username === target)
+        : null;
+      profileId = match?.profile_id;
+    }
+    if (profileId) {
+      await callApi(`/api/blocklist/${profileId}`, "DELETE");
     }
     await syncBlockedFromServer();
   }

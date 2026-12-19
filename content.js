@@ -10,7 +10,11 @@ const PLATFORM = "instagram";
 
 // מצב בדיקה: כל הודעה מהצד השני מוסתרת עם כפתור "דווח", גם בלי המודל.
 // לבדיקת החיבור לשרת בלבד. להחזיר ל-false לפני ההגשה
-const TEST_MODE = true;
+const TEST_MODE = false;
+
+// מודל מזויף לבדיקה: הודעה שיש בה sev1 / sev2 / sev3 (או "בדיקה 1/2/3") מתנהגת כאילו המודל נתן את החומרה הזו.
+// לבדיקה בלבד. להחזיר ל-false לפני ההגשה
+const FAKE_MODEL = true;
 
 // השמות בעברית של סוגי הפגיעה שהמודל מחזיר (זהים ל-GET /api/complaint-types)
 const LABELS_HE = {
@@ -133,7 +137,92 @@ async function requestDetection(messages) {
 }
 
 function getDetection(text = "") {
+  if (FAKE_MODEL) {
+    const match = text.match(/(?:sev|בדיקה)\s*([0-3])/i);
+    if (match) {
+      const severity = Number(match[1]);
+      return { score: severity ? 0.9 : 0.1, is_offensive: severity > 0, label: severity ? "harassment" : "safe", severity, confidence: 0.9 };
+    }
+  }
   return detectionResults.get(text.slice(0, MAX_DETECT_TEXT)) || null;
+}
+
+const autoBlockedUsers = new Set(); // כדי לא לחסום ולהקפיץ חלון פעמיים לאותו משתמש
+
+// חומרה 3: חוסמים אוטומטית ומציעים לחסום גם באינסטגרם
+function autoBlockUser(username) {
+  const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean || autoBlockedUsers.has(clean)) return;
+  autoBlockedUsers.add(clean);
+  addToBlocklist(clean).catch(() => {});
+  showBlockPrompt(clean, "severe");
+}
+
+// חומרה 1: ההודעה נשארת גלויה, ומתחתיה תגית אזהרה קטנה עם כפתור "דווח"
+function addWarningTag(element, username, text, detection) {
+  if (!element) return;
+  const next = element.nextElementSibling;
+  if (next && next.classList.contains("blockme-warning-tag")) return;
+
+  const tag = document.createElement("div");
+  tag.className = "blockme-warning-tag";
+  tag.style.display = "inline-flex";
+  tag.style.alignItems = "center";
+  tag.style.gap = "8px";
+  tag.style.marginTop = "4px";
+  tag.style.padding = "3px 10px";
+  tag.style.borderRadius = "999px";
+  tag.style.background = "#fff6db";
+  tag.style.border = "1px solid #f1d58a";
+  tag.style.color = "#7a5b00";
+  tag.style.fontSize = "11px";
+  tag.style.fontWeight = "600";
+  tag.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  tag.style.direction = "rtl";
+
+  const label = document.createElement("span");
+  label.textContent = "⚠️ ייתכן שההודעה פוגענית";
+
+  const reportBtn = document.createElement("button");
+  reportBtn.type = "button";
+  reportBtn.textContent = "דווח";
+  reportBtn.style.border = "none";
+  reportBtn.style.background = "transparent";
+  reportBtn.style.color = "#6f55c7";
+  reportBtn.style.fontSize = "11px";
+  reportBtn.style.fontWeight = "700";
+  reportBtn.style.cursor = "pointer";
+  reportBtn.style.textDecoration = "underline";
+  reportBtn.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (reportBtn.disabled || !username) return;
+    reportBtn.disabled = true;
+    reportBtn.textContent = "שולח...";
+    const ok = await saveReportEntry({
+      reason: "flagged_content",
+      username,
+      messageSnippet: text.slice(0, 250),
+      complaintType: detection.label,
+      detectionScore: detection.score,
+      severity: detection.severity,
+      modelLabel: detection.label,
+      reportedAt: new Date().toISOString(),
+      url: window.location.href
+    });
+    if (ok) {
+      tag.remove();
+      markUserReported(username);
+      showBlockPrompt(username);
+    } else {
+      reportBtn.disabled = false;
+      reportBtn.textContent = notLoggedIn ? "צריך להתחבר" : "נסי שוב";
+    }
+  });
+
+  tag.appendChild(label);
+  if (username) tag.appendChild(reportBtn);
+  element.insertAdjacentElement("afterend", tag);
 }
 
 // כשהמשתמשת מתחברת או מתנתקת ב-popup, מנסים שוב
@@ -202,7 +291,7 @@ function openInstagramBlock(username) {
 }
 
 // חלון גדול באמצע המסך אחרי דיווח: "לחסום גם באינסטגרם?"
-function showBlockPrompt(username) {
+function showBlockPrompt(username, reason = "report") {
   const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
   if (!clean) return;
   document.getElementById("blockme-block-prompt")?.remove();
@@ -241,7 +330,7 @@ function showBlockPrompt(username) {
   badge.style.marginBottom = "12px";
 
   const title = document.createElement("div");
-  title.textContent = "הדיווח נשלח ✓";
+  title.textContent = reason === "severe" ? "זוהתה הודעה מסוכנת" : "הדיווח נשלח ✓";
   title.style.fontSize = "20px";
   title.style.fontWeight = "800";
   title.style.marginBottom = "6px";
@@ -251,7 +340,9 @@ function showBlockPrompt(username) {
   const nameEl = document.createElement("bdi");
   nameEl.textContent = `@${clean}`;
   text.appendChild(nameEl);
-  text.appendChild(document.createTextNode(" דווח וההודעות שלו הוסתרו."));
+  text.appendChild(document.createTextNode(
+    reason === "severe" ? " נחסם ב-BlockMe וההודעות שלו הוסתרו." : " דווח וההודעות שלו הוסתרו."
+  ));
   text.style.fontSize = "14px";
   text.style.color = "#4b6587";
   text.style.marginBottom = "16px";
@@ -293,7 +384,7 @@ function showBlockPrompt(username) {
 
   const close = () => {
     overlay.remove();
-    updateConversationOverlay(); // עכשיו מסתירים את כל השיחה
+    scheduleCheck(); // עכשיו מסתירים את כל ההודעות בשיחה
   };
   yesBtn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -929,7 +1020,14 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       return;
     }
 
-    if (detection?.is_offensive && element?.getAttribute("data-blockme-revealed") !== "true") {
+    // חומרה 0: לא עושים כלום. חומרה 1: רק תגית ⚠️. חומרה 2: מסתירים + באנר. חומרה 3: גם חוסמים אוטומטית
+    if (detection?.is_offensive && detection.severity === 1) {
+      addWarningTag(element, hasKnownUser ? cleanUser : "", text, detection);
+      visibleMessages.push({ username, text, element });
+      return;
+    }
+
+    if (detection?.is_offensive && detection.severity >= 2 && element?.getAttribute("data-blockme-revealed") !== "true") {
       const labelHe = LABELS_HE[detection.label] || detection.label;
       const didHide = hideElementWithPlaceholder(
         element,
@@ -949,12 +1047,12 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       );
       if (didHide) hiddenCount += 1;
 
-      // באנר רק מחומרה 2 ומעלה (החוזה, סעיף 4.5). חומרה 1 רק מוסתרת בשקט
-      if (detection.severity >= 2) {
-        maxSeverity = Math.max(maxSeverity, detection.severity);
-        if (!matchedDetailsMap.has(labelHe)) matchedDetailsMap.set(labelHe, new Set());
-        if (username) matchedDetailsMap.get(labelHe).add(username);
-      }
+      // באנר מחומרה 2 ומעלה (החוזה, סעיף 4.5)
+      maxSeverity = Math.max(maxSeverity, detection.severity);
+      if (!matchedDetailsMap.has(labelHe)) matchedDetailsMap.set(labelHe, new Set());
+      if (username) matchedDetailsMap.get(labelHe).add(username);
+
+      if (detection.severity >= 3 && hasKnownUser) autoBlockUser(cleanUser);
       return;
     }
 
@@ -1134,93 +1232,80 @@ function showBlockMeBanner(labelsList) {
   document.body.appendChild(banner);
 }
 
-// ---------- הסתרת שיחה שלמה עם משתמש שדיווחנו עליו ----------
+// ---------- הסתרת כל ההודעות בשיחה עם משתמש שדיווחנו עליו (משני הצדדים) ----------
 
-function removeConversationOverlay() {
-  document.getElementById("blockme-conversation-overlay")?.remove();
+const CHAT_HIDDEN_CLASS = "blockme-chat-hidden";
+
+function ensureChatHiddenStyle() {
+  if (document.getElementById("blockme-chat-hidden-style")) return;
+  const style = document.createElement("style");
+  style.id = "blockme-chat-hidden-style";
+  style.textContent = `.${CHAT_HIDDEN_CLASS} > * { visibility: hidden !important; }`;
+  document.head.appendChild(style);
 }
 
-function updateConversationOverlay() {
-  const path = window.location.pathname;
-  // רק בתוך שיחה פתוחה (/direct/t/...), לא ברשימת השיחות
-  if (!path.startsWith("/direct/t/")) {
-    removeConversationOverlay();
-    return;
+// מוצא את האזור שבו גוללים את ההודעות: מתחילים מהודעה ועולים עד לאלמנט שנגלל
+function findChatScrollArea(startEl) {
+  let el = startEl;
+  for (let i = 0; el && i < 30; i += 1) {
+    const style = getComputedStyle(el);
+    if ((style.overflowY === "auto" || style.overflowY === "scroll") && el.clientHeight > 150) {
+      return el;
+    }
+    el = el.parentElement;
   }
-  if (document.getElementById("blockme-block-prompt")) return; // מחכים שהחלון של "לחסום באינסטגרם?" ייסגר
+  return null;
+}
 
-  const peer = (findConversationPeerUsername() || "").toLowerCase();
-  const isHidden =
-    peer &&
-    reportedUsers.has(peer) &&
-    blockedUsers.some((u) => u.toLowerCase() === peer) &&
-    overlayDismissedFor !== path;
+function removeConversationOverlay() {
+  document.getElementById("blockme-chat-notice")?.remove();
+  document.querySelectorAll(`.${CHAT_HIDDEN_CLASS}`).forEach((el) => el.classList.remove(CHAT_HIDDEN_CLASS));
+}
 
-  if (!isHidden) {
-    removeConversationOverlay();
-    return;
-  }
-  if (document.getElementById("blockme-conversation-overlay")) return;
+function createChatNotice(peer, path) {
+  const notice = document.createElement("div");
+  notice.id = "blockme-chat-notice";
+  notice.style.position = "fixed";
+  notice.style.zIndex = "999990";
+  notice.style.display = "flex";
+  notice.style.flexDirection = "column";
+  notice.style.alignItems = "center";
+  notice.style.justifyContent = "center";
+  notice.style.gap = "10px";
+  notice.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  notice.style.direction = "rtl";
+  notice.style.textAlign = "center";
+  notice.style.color = "#2d2b3a";
+  notice.style.pointerEvents = "none";
 
-  const overlay = document.createElement("div");
-  overlay.id = "blockme-conversation-overlay";
-  overlay.style.position = "fixed";
-  overlay.style.inset = "0";
-  overlay.style.zIndex = "999998";
-  overlay.style.background = "linear-gradient(155deg, #f6f2ff 0%, #dff3fb 100%)";
-  overlay.style.display = "flex";
-  overlay.style.flexDirection = "column";
-  overlay.style.alignItems = "center";
-  overlay.style.justifyContent = "center";
-  overlay.style.gap = "14px";
-  overlay.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  overlay.style.direction = "rtl";
-  overlay.style.textAlign = "center";
-  overlay.style.color = "#2d2b3a";
-
-  const badge = document.createElement("div");
-  badge.textContent = "BlockMe";
-  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
-  badge.style.color = "#ffffff";
-  badge.style.fontSize = "13px";
-  badge.style.fontWeight = "700";
-  badge.style.padding = "4px 12px";
-  badge.style.borderRadius = "999px";
+  const card = document.createElement("div");
+  card.style.background = "linear-gradient(155deg, #f6f2ff 0%, #dff3fb 100%)";
+  card.style.border = "1px solid #c9bdf7";
+  card.style.borderRadius = "18px";
+  card.style.padding = "18px 22px";
+  card.style.boxShadow = "0 8px 24px rgba(105, 155, 198, 0.2)";
+  card.style.pointerEvents = "auto";
 
   const title = document.createElement("div");
-  title.style.fontSize = "22px";
+  title.style.fontSize = "16px";
   title.style.fontWeight = "800";
-  title.appendChild(document.createTextNode("השיחה עם "));
+  title.style.marginBottom = "6px";
+  title.appendChild(document.createTextNode("ההודעות עם "));
   const nameEl = document.createElement("bdi");
   nameEl.textContent = `@${peer}`;
   title.appendChild(nameEl);
-  title.appendChild(document.createTextNode(" מוסתרת"));
+  title.appendChild(document.createTextNode(" מוסתרות"));
 
   const sub = document.createElement("div");
-  sub.textContent = "דיווחת על המשתמש הזה, אז BlockMe מסתיר את כל השיחה.";
-  sub.style.fontSize = "14px";
+  sub.textContent = "דיווחת על המשתמש הזה, אז BlockMe מסתיר את השיחה.";
+  sub.style.fontSize = "13px";
   sub.style.color = "#4b6587";
-
-  const backBtn = document.createElement("button");
-  backBtn.type = "button";
-  backBtn.textContent = "חזרה להודעות";
-  backBtn.style.padding = "12px 28px";
-  backBtn.style.border = "none";
-  backBtn.style.borderRadius = "999px";
-  backBtn.style.background = "#9b74ec";
-  backBtn.style.color = "#ffffff";
-  backBtn.style.fontSize = "15px";
-  backBtn.style.fontWeight = "700";
-  backBtn.style.cursor = "pointer";
-  backBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    window.location.href = "https://www.instagram.com/direct/inbox/";
-  });
+  sub.style.marginBottom = "12px";
 
   const showBtn = document.createElement("button");
   showBtn.type = "button";
   showBtn.textContent = "הצג בכל זאת";
-  showBtn.style.padding = "8px 20px";
+  showBtn.style.padding = "7px 18px";
   showBtn.style.border = "1px solid #c9bdf7";
   showBtn.style.borderRadius = "999px";
   showBtn.style.background = "#ffffff";
@@ -1230,17 +1315,63 @@ function updateConversationOverlay() {
   showBtn.style.cursor = "pointer";
   showBtn.addEventListener("click", (e) => {
     e.preventDefault();
+    e.stopPropagation();
     overlayDismissedFor = path;
     removeConversationOverlay();
   });
 
-  overlay.appendChild(badge);
-  overlay.appendChild(title);
-  overlay.appendChild(sub);
-  overlay.appendChild(backBtn);
-  overlay.appendChild(showBtn);
-  document.body.appendChild(overlay);
+  card.appendChild(title);
+  card.appendChild(sub);
+  card.appendChild(showBtn);
+  notice.appendChild(card);
+  return notice;
 }
+
+function updateConversationOverlay(messages = []) {
+  const path = window.location.pathname;
+  // רק בתוך שיחה פתוחה (/direct/t/...), לא ברשימת השיחות
+  if (!path.startsWith("/direct/t/")) {
+    removeConversationOverlay();
+    return;
+  }
+
+  const peer = (findConversationPeerUsername() || "").toLowerCase();
+  const shouldHide =
+    peer &&
+    reportedUsers.has(peer) &&
+    blockedUsers.some((u) => u.toLowerCase() === peer) &&
+    overlayDismissedFor !== path;
+
+  if (!shouldHide) {
+    removeConversationOverlay();
+    return;
+  }
+
+  // נקודת התחלה: הודעה שכבר הוסתרה, או הודעה כלשהי בשיחה
+  const anchor =
+    document.querySelector('[data-blockme-hidden="true"]') ||
+    messages[0]?.element ||
+    null;
+  const area = anchor ? findChatScrollArea(anchor) : null;
+  if (!area) return; // לא מצאנו את אזור ההודעות. ההודעות שלו עדיין מוסתרות אחת-אחת
+
+  ensureChatHiddenStyle();
+  area.classList.add(CHAT_HIDDEN_CLASS);
+
+  let notice = document.getElementById("blockme-chat-notice");
+  if (!notice) {
+    notice = createChatNotice(peer, path);
+    document.body.appendChild(notice);
+  }
+  // ההודעה יושבת בדיוק מעל אזור ההודעות
+  const rect = area.getBoundingClientRect();
+  notice.style.top = `${rect.top}px`;
+  notice.style.left = `${rect.left}px`;
+  notice.style.width = `${rect.width}px`;
+  notice.style.height = `${rect.height}px`;
+}
+
+window.addEventListener("resize", () => scheduleCheck());
 
 function runCheck(forceShow = false, forceUpdate = false) {
   if (!isSocialPlatform() || !isMessagesPage()) {
@@ -1248,8 +1379,6 @@ function runCheck(forceShow = false, forceUpdate = false) {
     removeConversationOverlay();
     return;
   }
-
-  updateConversationOverlay();
 
   const currentPageKey = `${window.location.origin}${window.location.pathname}`;
   if (lastPageKey && lastPageKey !== currentPageKey) {
@@ -1266,6 +1395,7 @@ function runCheck(forceShow = false, forceUpdate = false) {
   requestDetection(messages);
 
   const result = processMessagesSafety(messages, blockedUsers, forceUpdate);
+  updateConversationOverlay(messages);
   if (!result.isFlagged) return;
 
   result.matches.forEach((m) => {
