@@ -14,7 +14,7 @@ const TEST_MODE = false;
 
 // מודל מזויף לבדיקה: הודעה שיש בה sev1 / sev2 / sev3 (או "בדיקה 1/2/3") מתנהגת כאילו המודל נתן את החומרה הזו.
 // לבדיקה בלבד. להחזיר ל-false לפני ההגשה
-const FAKE_MODEL = true;
+const FAKE_MODEL = false;
 
 // השמות בעברית של סוגי הפגיעה שהמודל מחזיר (זהים ל-GET /api/complaint-types)
 const LABELS_HE = {
