@@ -45,6 +45,7 @@ let lastAlertSignature = "";
 let dismissedSignature = "";
 let lastPageKey = "";
 let checkTimer = null;
+let overlayDismissedFor = ""; // שיחה שבחרו "הצג בכל זאת" עליה
 
 const reportedKeys = new Set();
 const activeBannerMatches = new Set();
@@ -246,6 +247,7 @@ function showBlockPrompt(username) {
   title.style.marginBottom = "6px";
 
   const text = document.createElement("div");
+  // שם המשתמש בתוך <bdi> כדי שהקו התחתון וה-@ לא יקפצו למקום אחר בעברית
   const nameEl = document.createElement("bdi");
   nameEl.textContent = `@${clean}`;
   text.appendChild(nameEl);
@@ -289,7 +291,10 @@ function showBlockPrompt(username) {
   noBtn.style.fontWeight = "600";
   noBtn.style.cursor = "pointer";
 
-  const close = () => overlay.remove();
+  const close = () => {
+    overlay.remove();
+    updateConversationOverlay(); // עכשיו מסתירים את כל השיחה
+  };
   yesBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -367,13 +372,13 @@ async function addToBlocklist(username) {
   const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
   if (!clean) return;
 
-  // 201 = נוסף, 409 = כבר חסום. שניהם בסדר
-  await callApi("/api/blocklist", "POST", { username: clean, platform: PLATFORM });
-
   if (!blockedUsers.some((u) => u.toLowerCase() === clean)) {
     blockedUsers = [...blockedUsers, clean];
     await chrome.storage.local.set({ [STORAGE_KEY]: blockedUsers });
   }
+
+  // 201 = נוסף, 409 = כבר חסום. שניהם בסדר
+  await callApi("/api/blocklist", "POST", { username: clean, platform: PLATFORM });
 }
 
 function cleanUsername(rawName = "") {
@@ -1129,11 +1134,122 @@ function showBlockMeBanner(labelsList) {
   document.body.appendChild(banner);
 }
 
+// ---------- הסתרת שיחה שלמה עם משתמש שדיווחנו עליו ----------
+
+function removeConversationOverlay() {
+  document.getElementById("blockme-conversation-overlay")?.remove();
+}
+
+function updateConversationOverlay() {
+  const path = window.location.pathname;
+  // רק בתוך שיחה פתוחה (/direct/t/...), לא ברשימת השיחות
+  if (!path.startsWith("/direct/t/")) {
+    removeConversationOverlay();
+    return;
+  }
+  if (document.getElementById("blockme-block-prompt")) return; // מחכים שהחלון של "לחסום באינסטגרם?" ייסגר
+
+  const peer = (findConversationPeerUsername() || "").toLowerCase();
+  const isHidden =
+    peer &&
+    reportedUsers.has(peer) &&
+    blockedUsers.some((u) => u.toLowerCase() === peer) &&
+    overlayDismissedFor !== path;
+
+  if (!isHidden) {
+    removeConversationOverlay();
+    return;
+  }
+  if (document.getElementById("blockme-conversation-overlay")) return;
+
+  const overlay = document.createElement("div");
+  overlay.id = "blockme-conversation-overlay";
+  overlay.style.position = "fixed";
+  overlay.style.inset = "0";
+  overlay.style.zIndex = "999998";
+  overlay.style.background = "linear-gradient(155deg, #f6f2ff 0%, #dff3fb 100%)";
+  overlay.style.display = "flex";
+  overlay.style.flexDirection = "column";
+  overlay.style.alignItems = "center";
+  overlay.style.justifyContent = "center";
+  overlay.style.gap = "14px";
+  overlay.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  overlay.style.direction = "rtl";
+  overlay.style.textAlign = "center";
+  overlay.style.color = "#2d2b3a";
+
+  const badge = document.createElement("div");
+  badge.textContent = "BlockMe";
+  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
+  badge.style.color = "#ffffff";
+  badge.style.fontSize = "13px";
+  badge.style.fontWeight = "700";
+  badge.style.padding = "4px 12px";
+  badge.style.borderRadius = "999px";
+
+  const title = document.createElement("div");
+  title.style.fontSize = "22px";
+  title.style.fontWeight = "800";
+  title.appendChild(document.createTextNode("השיחה עם "));
+  const nameEl = document.createElement("bdi");
+  nameEl.textContent = `@${peer}`;
+  title.appendChild(nameEl);
+  title.appendChild(document.createTextNode(" מוסתרת"));
+
+  const sub = document.createElement("div");
+  sub.textContent = "דיווחת על המשתמש הזה, אז BlockMe מסתיר את כל השיחה.";
+  sub.style.fontSize = "14px";
+  sub.style.color = "#4b6587";
+
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.textContent = "חזרה להודעות";
+  backBtn.style.padding = "12px 28px";
+  backBtn.style.border = "none";
+  backBtn.style.borderRadius = "999px";
+  backBtn.style.background = "#9b74ec";
+  backBtn.style.color = "#ffffff";
+  backBtn.style.fontSize = "15px";
+  backBtn.style.fontWeight = "700";
+  backBtn.style.cursor = "pointer";
+  backBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.location.href = "https://www.instagram.com/direct/inbox/";
+  });
+
+  const showBtn = document.createElement("button");
+  showBtn.type = "button";
+  showBtn.textContent = "הצג בכל זאת";
+  showBtn.style.padding = "8px 20px";
+  showBtn.style.border = "1px solid #c9bdf7";
+  showBtn.style.borderRadius = "999px";
+  showBtn.style.background = "#ffffff";
+  showBtn.style.color = "#6f55c7";
+  showBtn.style.fontSize = "13px";
+  showBtn.style.fontWeight = "600";
+  showBtn.style.cursor = "pointer";
+  showBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    overlayDismissedFor = path;
+    removeConversationOverlay();
+  });
+
+  overlay.appendChild(badge);
+  overlay.appendChild(title);
+  overlay.appendChild(sub);
+  overlay.appendChild(backBtn);
+  overlay.appendChild(showBtn);
+  document.body.appendChild(overlay);
+}
+
 function runCheck(forceShow = false, forceUpdate = false) {
   if (!isSocialPlatform() || !isMessagesPage()) {
     removeExistingBanner();
+    removeConversationOverlay();
     return;
   }
+
+  updateConversationOverlay();
 
   const currentPageKey = `${window.location.origin}${window.location.pathname}`;
   if (lastPageKey && lastPageKey !== currentPageKey) {
