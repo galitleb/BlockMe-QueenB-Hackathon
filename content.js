@@ -3,6 +3,8 @@ console.log("BlockMe content.js loaded on:", window.location.hostname);
 const SOCIAL_HOSTS = ["instagram.com"];
 const STORAGE_KEY = "blockme_blocked_users";
 const REPORTS_STORAGE_KEY = "blockme_reports";
+const REPORTED_USERS_KEY = "blockme_reported_users";
+const PENDING_BLOCK_KEY = "blockme_pending_block";
 const SESSION_KEY = "blockme_session";
 const PLATFORM = "instagram";
 
@@ -38,6 +40,7 @@ let detectionPausedUntil = 0;
 let notLoggedIn = false;
 
 let blockedUsers = [];
+let reportedUsers = new Set(); // משתמשים שדיווחנו עליהם: ההודעות שלהם נעלמות לגמרי
 let lastAlertSignature = "";
 let dismissedSignature = "";
 let lastPageKey = "";
@@ -159,6 +162,160 @@ async function loadBlockedUsers() {
   blockedUsers = [];
 }
 
+async function loadReportedUsers() {
+  try {
+    const stored = await chrome.storage.local.get(REPORTED_USERS_KEY);
+    reportedUsers = new Set(Array.isArray(stored[REPORTED_USERS_KEY]) ? stored[REPORTED_USERS_KEY] : []);
+  } catch (_err) {
+    reportedUsers = new Set();
+  }
+}
+
+// מסתיר הודעה לגמרי: בלי קופסה ובלי "הצג בכל זאת"
+function hideCompletely(element) {
+  if (!element) return;
+  element.style.setProperty("display", "none", "important");
+  element.setAttribute("data-blockme-hidden", "true");
+  const next = element.nextElementSibling;
+  if (next && (next.classList.contains("blockme-blocked-placeholder") || next.classList.contains("blockme-hide-again-btn"))) {
+    next.remove();
+  }
+}
+
+// אחרי דיווח: שומרים את המשתמש ומעלימים את כל הקופסאות שלו מהשיחה
+async function markUserReported(username) {
+  const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean) return;
+  reportedUsers.add(clean);
+  await chrome.storage.local.set({ [REPORTED_USERS_KEY]: Array.from(reportedUsers) });
+  document.querySelectorAll(".blockme-blocked-placeholder").forEach((p) => {
+    if (p.getAttribute("data-blockme-user") === clean) p.remove();
+  });
+}
+
+// פותח את הפרופיל בטאב חדש. שם התוסף פותח לבד את חלון החסימה של אינסטגרם
+function openInstagramBlock(username) {
+  chrome.storage.local.set({ [PENDING_BLOCK_KEY]: { username, at: Date.now() } }).then(() => {
+    window.open(`https://www.instagram.com/${encodeURIComponent(username)}/`, "_blank", "noopener");
+  });
+}
+
+// חלון גדול באמצע המסך אחרי דיווח: "לחסום גם באינסטגרם?"
+function showBlockPrompt(username) {
+  const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean) return;
+  document.getElementById("blockme-block-prompt")?.remove();
+
+  const overlay = document.createElement("div");
+  overlay.id = "blockme-block-prompt";
+  overlay.style.position = "fixed";
+  overlay.style.inset = "0";
+  overlay.style.zIndex = "1000000";
+  overlay.style.background = "rgba(45, 43, 58, 0.45)";
+  overlay.style.display = "flex";
+  overlay.style.alignItems = "center";
+  overlay.style.justifyContent = "center";
+
+  const card = document.createElement("div");
+  card.style.width = "360px";
+  card.style.maxWidth = "90vw";
+  card.style.background = "linear-gradient(155deg, #ffffff 0%, #eaf6fc 100%)";
+  card.style.borderRadius = "20px";
+  card.style.padding = "24px 22px 18px";
+  card.style.boxShadow = "0 18px 50px rgba(45, 43, 58, 0.35)";
+  card.style.fontFamily = "system-ui, -apple-system, sans-serif";
+  card.style.direction = "rtl";
+  card.style.textAlign = "center";
+  card.style.color = "#2d2b3a";
+
+  const badge = document.createElement("div");
+  badge.textContent = "BlockMe";
+  badge.style.display = "inline-block";
+  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
+  badge.style.color = "#ffffff";
+  badge.style.fontSize = "12px";
+  badge.style.fontWeight = "700";
+  badge.style.padding = "3px 10px";
+  badge.style.borderRadius = "999px";
+  badge.style.marginBottom = "12px";
+
+  const title = document.createElement("div");
+  title.textContent = "הדיווח נשלח ✓";
+  title.style.fontSize = "20px";
+  title.style.fontWeight = "800";
+  title.style.marginBottom = "6px";
+
+  const text = document.createElement("div");
+  const nameEl = document.createElement("bdi");
+  nameEl.textContent = `@${clean}`;
+  text.appendChild(nameEl);
+  text.appendChild(document.createTextNode(" דווח וההודעות שלו הוסתרו."));
+  text.style.fontSize = "14px";
+  text.style.color = "#4b6587";
+  text.style.marginBottom = "16px";
+
+  const question = document.createElement("div");
+  question.textContent = "לחסום גם באינסטגרם?";
+  question.style.fontSize = "17px";
+  question.style.fontWeight = "700";
+  question.style.marginBottom = "16px";
+
+  const yesBtn = document.createElement("button");
+  yesBtn.type = "button";
+  yesBtn.textContent = "כן, לחסימה באינסטגרם";
+  yesBtn.style.display = "block";
+  yesBtn.style.width = "100%";
+  yesBtn.style.padding = "12px";
+  yesBtn.style.marginBottom = "8px";
+  yesBtn.style.border = "none";
+  yesBtn.style.borderRadius = "999px";
+  yesBtn.style.background = "#9b74ec";
+  yesBtn.style.color = "#ffffff";
+  yesBtn.style.fontSize = "15px";
+  yesBtn.style.fontWeight = "700";
+  yesBtn.style.cursor = "pointer";
+
+  const noBtn = document.createElement("button");
+  noBtn.type = "button";
+  noBtn.textContent = "לא עכשיו";
+  noBtn.style.display = "block";
+  noBtn.style.width = "100%";
+  noBtn.style.padding = "10px";
+  noBtn.style.border = "1px solid #c9bdf7";
+  noBtn.style.borderRadius = "999px";
+  noBtn.style.background = "#ffffff";
+  noBtn.style.color = "#6f55c7";
+  noBtn.style.fontSize = "14px";
+  noBtn.style.fontWeight = "600";
+  noBtn.style.cursor = "pointer";
+
+  const close = () => overlay.remove();
+  yesBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+    openInstagramBlock(clean);
+  });
+  noBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  });
+  // לחיצה מחוץ לחלון סוגרת אותו
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+  });
+
+  card.appendChild(badge);
+  card.appendChild(title);
+  card.appendChild(text);
+  card.appendChild(question);
+  card.appendChild(yesBtn);
+  card.appendChild(noBtn);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+}
+
 async function saveReportEntry(reportPayload) {
   try {
     if (chrome?.storage?.local) {
@@ -196,7 +353,8 @@ async function sendReportToServer(reportPayload) {
   // 409 = כבר דיווחת על הפרופיל הזה מאותה סיבה. מבחינת המשתמשת הדיווח קיים
   if (response.ok || response.status === 409) {
     console.log("BlockMe report sent to server successfully.");
-    await addToBlocklist(reportPayload.username);
+    // ההוספה לרשימת החסומים רצה ברקע, כדי שהחלון יופיע מיד
+    addToBlocklist(reportPayload.username).catch(() => {});
     return true;
   }
 
@@ -494,6 +652,7 @@ function extractConversationMessages() {
 function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAnyway) {
   const placeholder = document.createElement("div");
   placeholder.className = "blockme-blocked-placeholder";
+  placeholder.setAttribute("data-blockme-user", String(reportData?.username || "").toLowerCase());
   placeholder.style.display = "flex";
   placeholder.style.alignItems = "center";
   placeholder.style.justifyContent = "space-between";
@@ -595,6 +754,9 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
 
     if (ok) {
       reportedKeys.add(getReportKey(reportData));
+      // המשתמש נעלם מהשיחה, ומיד קופץ חלון שמציע לחסום גם באינסטגרם
+      markUserReported(reportData.username);
+      showBlockPrompt(reportData.username);
       reportBtn.style.cursor = "default";
       subEl.innerText = "הדיווח נשלח ונשמר";
     } else {
@@ -732,6 +894,13 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
     const isBlockedUser = hasKnownUser && normalizedBlocked.has(cleanUser);
     const profileUrl = extractProfileUrlNearElement(element);
     const detection = getDetection(text);
+
+    // משתמש שדיווחנו עליו (ועדיין חסום): ההודעות שלו נעלמות לגמרי
+    if (isBlockedUser && reportedUsers.has(cleanUser)) {
+      hideCompletely(element);
+      hiddenCount += 1;
+      return;
+    }
 
     if (isBlockedUser) {
       const didHide = hideElementWithPlaceholder(
@@ -1007,8 +1176,60 @@ function scheduleCheck() {
   checkTimer = setTimeout(() => runCheck(false, false), 700);
 }
 
+// ---------- פתיחת חלון החסימה של אינסטגרם ----------
+// התוסף לוחץ על ⋯ ואז על "חסימה". את הלחיצה האחרונה ("Block") המשתמשת עושה בעצמה
+
+function waitFor(findFn, timeoutMs = 10000) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const found = findFn();
+      if (found || Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        resolve(found || null);
+      }
+    }, 300);
+  });
+}
+
+function findOptionsButton() {
+  const icon = document.querySelector('header svg[aria-label="Options"], header svg[aria-label="אפשרויות"]');
+  return icon ? icon.closest('button, [role="button"]') : null;
+}
+
+function findBlockMenuItem() {
+  const items = document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]');
+  return Array.from(items).find((el) => {
+    const text = (el.innerText || "").trim();
+    return text === "Block" || text === "חסימה" || text === "חסום";
+  }) || null;
+}
+
+async function openInstagramBlockDialogIfRequested() {
+  const stored = await chrome.storage.local.get(PENDING_BLOCK_KEY);
+  const pending = stored[PENDING_BLOCK_KEY];
+  if (!pending) return;
+
+  const pageUser = window.location.pathname.split("/").filter(Boolean)[0] || "";
+  const isFresh = Date.now() - pending.at < 60000; // רק אם ביקשו בדקה האחרונה
+  if (!isFresh || pageUser.toLowerCase() !== pending.username) {
+    if (!isFresh) await chrome.storage.local.remove(PENDING_BLOCK_KEY);
+    return;
+  }
+  await chrome.storage.local.remove(PENDING_BLOCK_KEY);
+
+  const optionsBtn = await waitFor(findOptionsButton);
+  if (!optionsBtn) return; // לא מצאנו: הפרופיל פתוח, ואפשר ללחוץ ⋯ ידנית
+  optionsBtn.click();
+
+  const blockItem = await waitFor(findBlockMenuItem, 5000);
+  if (blockItem) blockItem.click();
+}
+
 async function initContentScript() {
+  openInstagramBlockDialogIfRequested();
   await loadBlockedUsers();
+  await loadReportedUsers();
   runCheck(false, false);
 
   if (isSocialPlatform() && document.body) {
