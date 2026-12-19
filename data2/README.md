@@ -5,7 +5,7 @@ Shared Supabase database snapshot and search prototype (2026-12-14).
 ## Files
 
 - `schema.sql`: eight public tables, constraints, complaint type lookup data, authentication/profile triggers and RLS enablement.
-- `search.sql`: username normalization, approximate profile search and verified-report summaries.
+- `search.sql`: username normalization, approximate profile search and summaries of all report statuses.
 - `seed.sql`: optional synthetic smoke test, rolled back at the end.
 
 ## Setup (isolated development project only)
@@ -32,23 +32,24 @@ Do not execute these initialization scripts on the existing shared database. The
 ## Search prototype
 
 `normalize_username(text)` lowercases names and removes dots and underscores.
-`search_profiles(text)` matches exact names, normalized names or normalized Levenshtein distance at most one (both normalized lengths 5–255). It returns profile rows only when at least one report has status `Verified`.
-`get_profile_summary(bigint)` groups verified reports by complaint type.
+`search_profiles(text)` matches exact names, normalized names or normalized Levenshtein distance at most one (both normalized lengths 5–255). It returns profile rows when at least one report exists, regardless of its status.
+`get_profile_summary(bigint)` groups all reports by complaint type, regardless of their status.
 
 Approximate matches are suggestions, not proof that two accounts belong to the same person. The API must validate the query, apply optional platform filtering, shape the response and avoid exposing reporter identity or report content. Prefix/substring search is not implemented in these SQL functions.
 
 ## Validation performed in the shared SQL Editor
+- After the search policy update, confirmed that pending-only profiles appear in search and that summaries count both pending and verified reports using synthetic demo data.
 
 - Confirmed table constraints, UUID/Auth linkage, profile uniqueness, JSONB post content, triggers and private evidence bucket configuration.
 - Verified username normalization and edit distance with synthetic strings.
-- Inserted temporary profiles/reports in transactions; verified that a one-character typo returned the expected profile and that the summary counted a verified report while excluding pending/rejected reports.
+- Before the search policy update, verified fuzzy search and confirmed that summaries counted only verified reports.
 - Rolled back the temporary records and checked that the test profile was absent.
 
 These are database-level checks, not API integration or end-user authorization tests. The packaged scripts have not been tested as a fresh installation.
 
 ## Open integration decisions
 
-- Search policy: the current SQL requires `Verified`; the draft API contract says at least one report, without specifying verification. Confirm with Backend 1 before connecting the public-facing search.
+- Search policy: for the current demo, all report statuses are included, as coordinated with Backend 1. Verification procedures remain to be defined before real-world use.
 - Backend 1 currently exposes a constant complaint-type list matching the lookup table; coordinate switching to a table-backed response if required by the contract. Old complaint identifiers are no longer accepted by the shared database.
 - RLS is enabled on all eight public tables, with no policies observed at snapshot time. Backend code uses a server-side service-role key and authenticates users; authorization must be verified for each endpoint. Do not expose the service-role key to clients. Review function execution grants and the SECURITY DEFINER signup function's search path.
 - Confirm the final community response/template bank with Data 1. The draft contract permits free-text comments, while the current DB restricts them to a provisional bank. Post/comment anonymity defaults in the DB are true, whereas the draft API defaults are false.
