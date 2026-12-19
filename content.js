@@ -3,20 +3,46 @@ console.log("BlockMe content.js loaded on:", window.location.hostname);
 const SOCIAL_HOSTS = ["instagram.com"];
 const STORAGE_KEY = "blockme_blocked_users";
 const REPORTS_STORAGE_KEY = "blockme_reports";
+const SESSION_KEY = "blockme_session";
+const PLATFORM = "instagram";
 
-// כאן הצוות של הבקאנד יכול להכניס את כתובות השרת כשיהיו מוכנות
-const API_CONFIG = {
-  REPORTS_URL: "",      // כתובת לשליחת דיווחים לדאטבייס (POST)
-  CHECK_MESSAGE_URL: "" // כתובת לבדיקת הודעה מול מודל ה-AI (אופציונלי)
+// מצב בדיקה: כל הודעה מהצד השני מוסתרת עם כפתור "דווח", גם בלי המודל.
+// לבדיקת החיבור לשרת בלבד. להחזיר ל-false לפני ההגשה
+const TEST_MODE = true;
+
+// השמות בעברית של סוגי הפגיעה שהמודל מחזיר (זהים ל-GET /api/complaint-types)
+const LABELS_HE = {
+  harassment: "הטרדה",
+  hate: "שנאה",
+  threat: "איום",
+  sexual_harassment: "הטרדה מינית",
+  grooming: "טיפוח קטינים",
+  blackmail: "סחיטה",
+  self_harm_encouragement: "עידוד לפגיעה עצמית",
+  doxxing: "חשיפת פרטים אישיים",
+  manipulation: "מניפולציה ושליטה",
+  impersonation: "התחזות",
+  other: "אחר"
 };
 
-// הורדנו את רשימת הדוגמאות לפי ההחלטה של הצוות (מודל AI בודק את ההודעות)
-let flaggedItems = [];
+const MAX_DETECT_BATCH = 50;    // החוזה: עד 50 הודעות בבקשה
+const MAX_DETECT_TEXT = 2000;   // החוזה: עד 2000 תווים להודעה
+const MAX_CACHE = 2000;
+const RETRY_AFTER_MS = 30000;   // אם השרת לא זמין, מנסים שוב אחרי 30 שניות
+
+// תוצאות המודל לכל טקסט שכבר נבדק: text -> { score, is_offensive, label, severity, confidence }
+// נשמר רק בזיכרון של הטאב, ונמחק כשסוגרים אותו
+const detectionResults = new Map();
+const pendingTexts = new Set();
+let detectionPausedUntil = 0;
+let notLoggedIn = false;
+
 let blockedUsers = [];
 let lastAlertSignature = "";
 let dismissedSignature = "";
 let lastPageKey = "";
 let checkTimer = null;
+
 const reportedKeys = new Set();
 const activeBannerMatches = new Set();
 
@@ -33,12 +59,87 @@ function isSocialPlatform() {
 function isMessagesPage() {
   const host = window.location.hostname.toLowerCase();
   const path = window.location.pathname.toLowerCase();
-
   if (host.includes("instagram.com")) {
     return path.includes("/direct/");
   }
   return false;
 }
+
+// ---------- תקשורת עם השרת (דרך background.js) ----------
+
+function callApi(path, method = "GET", body = null) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage({ type: "BLOCKME_API", path, method, body }, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, status: 0, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(response || { ok: false, status: 0, error: "no response" });
+      });
+    } catch (err) {
+      resolve({ ok: false, status: 0, error: err.message });
+    }
+  });
+}
+
+// שולח למודל רק הודעות שעוד לא נבדקו (POST /api/detect)
+async function requestDetection(messages) {
+  if (notLoggedIn || Date.now() < detectionPausedUntil) return;
+
+  const texts = [];
+  for (const { text } of messages) {
+    const clipped = text.slice(0, MAX_DETECT_TEXT);
+    if (detectionResults.has(clipped) || pendingTexts.has(clipped) || texts.includes(clipped)) continue;
+    texts.push(clipped);
+    if (texts.length >= MAX_DETECT_BATCH) break;
+  }
+  if (!texts.length) return;
+
+  texts.forEach((t) => pendingTexts.add(t));
+  const response = await callApi("/api/detect", "POST", {
+    platform: PLATFORM,
+    messages: texts.map((text, i) => ({ id: `m${i}`, text }))
+  });
+  texts.forEach((t) => pendingTexts.delete(t));
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      notLoggedIn = true; // נחכה שהמשתמשת תתחבר ב-popup
+    } else {
+      console.warn("BlockMe detection failed:", response.error);
+      detectionPausedUntil = Date.now() + RETRY_AFTER_MS;
+    }
+    return;
+  }
+
+  const results = response.data?.results || [];
+  results.forEach((result) => {
+    const index = Number(String(result.id).replace(/^m/, ""));
+    if (texts[index] !== undefined) detectionResults.set(texts[index], result);
+  });
+
+  // לא לתת לזיכרון לגדול בלי סוף
+  while (detectionResults.size > MAX_CACHE) {
+    detectionResults.delete(detectionResults.keys().next().value);
+  }
+
+  // יש תוצאות חדשות, אז בודקים את הדף שוב כדי להסתיר את מה שצריך
+  runCheck(false, false);
+}
+
+function getDetection(text = "") {
+  return detectionResults.get(text.slice(0, MAX_DETECT_TEXT)) || null;
+}
+
+// כשהמשתמשת מתחברת או מתנתקת ב-popup, מנסים שוב
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[SESSION_KEY]) {
+    notLoggedIn = !changes[SESSION_KEY].newValue;
+    detectionPausedUntil = 0;
+    if (!notLoggedIn) scheduleCheck();
+  }
+});
 
 async function loadBlockedUsers() {
   try {
@@ -70,31 +171,50 @@ async function saveReportEntry(reportPayload) {
     console.warn("BlockMe failed to save report locally:", err.message);
   }
 
-  // שליחה לשרת (יעביר לדאטבייס) כשכתובת ה-API מוגדרת
   return sendReportToServer(reportPayload);
 }
 
+// שליחת הדיווח לשרת בפורמט של POST /api/reports/auto (החוזה, סעיף 4.3)
 async function sendReportToServer(reportPayload) {
-  if (!API_CONFIG.REPORTS_URL) {
-    console.log("BlockMe report saved locally (waiting for server URL):", reportPayload);
+  if (!reportPayload.username) {
+    console.warn("BlockMe cannot report without a username.");
+    return false;
+  }
+
+  const body = {
+    username: reportPayload.username,
+    platform: PLATFORM,
+    complaint_type: reportPayload.complaintType || "other",
+    conversation_snippet: (reportPayload.messageSnippet || "").slice(0, 2000),
+    detection_score: reportPayload.detectionScore ?? 0,
+    severity: reportPayload.severity ?? null,
+    model_label: reportPayload.modelLabel ?? null,
+    is_anonymous: false
+  };
+
+  const response = await callApi("/api/reports/auto", "POST", body);
+  // 409 = כבר דיווחת על הפרופיל הזה מאותה סיבה. מבחינת המשתמשת הדיווח קיים
+  if (response.ok || response.status === 409) {
+    console.log("BlockMe report sent to server successfully.");
+    await addToBlocklist(reportPayload.username);
     return true;
   }
 
-  try {
-    const response = await fetch(API_CONFIG.REPORTS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(reportPayload)
-    });
+  console.warn("BlockMe failed to send report to server:", response.error);
+  return false;
+}
 
-    if (!response.ok) {
-      throw new Error(`HTTP error ${response.status}`);
-    }
-    console.log("BlockMe report sent to server successfully.");
-    return true;
-  } catch (err) {
-    console.warn("BlockMe failed to send report to server:", err.message);
-    return false;
+// אחרי דיווח, המשתמש נכנס גם לרשימת החסומים: בשרת וגם בכרום
+async function addToBlocklist(username) {
+  const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean) return;
+
+  // 201 = נוסף, 409 = כבר חסום. שניהם בסדר
+  await callApi("/api/blocklist", "POST", { username: clean, platform: PLATFORM });
+
+  if (!blockedUsers.some((u) => u.toLowerCase() === clean)) {
+    blockedUsers = [...blockedUsers, clean];
+    await chrome.storage.local.set({ [STORAGE_KEY]: blockedUsers });
   }
 }
 
@@ -107,6 +227,7 @@ function cleanUsername(rawName = "") {
 
 function extractUsernameFromHref(href = "") {
   const lowerHref = href.toLowerCase();
+
   if (
     lowerHref.startsWith("/p/") ||
     lowerHref.startsWith("/reel/") ||
@@ -122,9 +243,11 @@ function extractUsernameFromHref(href = "") {
 
   const normalizedHref = lowerHref.replace(/^\/@/, "/");
   const parts = normalizedHref.split("/").filter(Boolean);
+
   if (parts.length === 1 && !parts[0].startsWith("video") && !parts[0].startsWith("photo")) {
     return cleanUsername(parts[0]);
   }
+
   return "";
 }
 
@@ -134,11 +257,14 @@ function findConversationPeerUsername() {
   const headerLinks = Array.from(
     document.querySelectorAll('header a[href^="/"], [role="main"] a[href^="/"]')
   );
+
   for (const link of headerLinks) {
     const rect = link.getBoundingClientRect();
     if (rect.top > 220) continue;
+
     const fromHref = extractUsernameFromHref(link.getAttribute("href") || "");
     if (fromHref) return fromHref;
+
     const fromText = cleanUsername(link.innerText || "");
     if (fromText) return fromText;
   }
@@ -170,6 +296,7 @@ function findUsernameNearElement(container) {
 
   let parent = container.parentElement;
   let depth = 0;
+
   while (parent && depth < 5) {
     const parentLinks = parent.querySelectorAll('a[href^="/"]');
     for (const parentLink of parentLinks) {
@@ -188,10 +315,11 @@ function findUsernameNearElement(container) {
 
 function extractProfileUrlNearElement(container) {
   const baseOrigin = "https://www.instagram.com";
-
   const candidateLinks = [];
+
   if (container) {
     candidateLinks.push(...container.querySelectorAll('a[href^="/"], a[href^="http"]'));
+
     let parent = container.parentElement;
     let depth = 0;
     while (parent && depth < 5) {
@@ -208,6 +336,7 @@ function extractProfileUrlNearElement(container) {
     try {
       const url = new URL(rawHref, baseOrigin);
       const pathname = url.pathname.toLowerCase();
+
       if (
         pathname.startsWith("/p/") ||
         pathname.startsWith("/reel/") ||
@@ -259,8 +388,8 @@ function isDateOrTimeText(text = "") {
     /(ינו'|פבר'|מרץ|אפר'|מאי|יוני|יולי|אוג'|ספט'|אוק'|נוב'|דצמ'|ינואר|פברואר|אפריל|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/.test(trimmed);
   const hasEnglishMonth =
     /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(lower);
-
   if ((hasHebrewMonth || hasEnglishMonth) && trimmed.length <= 45) return true;
+
   return false;
 }
 
@@ -292,6 +421,7 @@ function isProfileHeaderOrCard(el, text = "") {
 function isGenericUiOrSystemBlock(el, text = "") {
   const trimmed = text.trim();
   if (!trimmed) return true;
+
   if (isDateOrTimeText(trimmed)) return true;
   if (isProfileHeaderOrCard(el, trimmed)) return true;
 
@@ -320,8 +450,8 @@ function extractConversationMessages() {
 
   const seenKeys = new Set();
   const extracted = [];
-
   const autoDirs = Array.from(document.querySelectorAll('[dir="auto"]'));
+
   for (const el of autoDirs) {
     if (
       !el ||
@@ -329,6 +459,7 @@ function extractConversationMessages() {
     ) {
       continue;
     }
+
     if (el.getAttribute("data-blockme-revealed") === "true") continue;
     if (el.querySelector('[dir="auto"]')) continue;
     if (el.closest('button, [role="button"], nav, aside, header, h1, h2, h3, h4, [contenteditable="true"]')) {
@@ -347,7 +478,6 @@ function extractConversationMessages() {
 
     const username = findUsernameNearElement(el) || "משתמש לא מזוהה";
     const dedupeKey = `${username}::${text}`;
-
     if (seenKeys.has(dedupeKey)) continue;
     seenKeys.add(dedupeKey);
 
@@ -420,7 +550,6 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
   showBtn.style.fontWeight = "600";
   showBtn.style.cursor = "pointer";
   showBtn.style.whiteSpace = "nowrap";
-
   showBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -430,7 +559,6 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
   const reportBtn = document.createElement("button");
   reportBtn.type = "button";
   const alreadyReported = reportedKeys.has(getReportKey(reportData));
-
   if (alreadyReported) {
     reportBtn.disabled = true;
     reportBtn.innerText = "דווח ✓";
@@ -440,7 +568,6 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
     reportBtn.innerText = "דווח";
     reportBtn.style.backgroundColor = "#9b74ec";
   }
-
   reportBtn.style.color = "#ffffff";
   reportBtn.style.border = "none";
   reportBtn.style.borderRadius = "999px";
@@ -463,7 +590,6 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
     const ok = await saveReportEntry({
       ...reportData,
       reportedAt: new Date().toISOString(),
-      platform: window.location.hostname,
       url: window.location.href
     });
 
@@ -475,7 +601,9 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
       reportBtn.disabled = false;
       reportBtn.innerText = "דווח";
       reportBtn.style.backgroundColor = "#9b74ec";
-      subEl.innerText = "השליחה נכשלה, נסי שוב";
+      subEl.innerText = notLoggedIn
+        ? "צריך להתחבר בחלון של התוסף"
+        : "השליחה נכשלה, נסי שוב";
     }
   });
 
@@ -506,42 +634,17 @@ function createHideAgainButton(onHideAgain) {
   btn.style.lineHeight = "1.3";
   btn.style.cursor = "pointer";
   btn.style.whiteSpace = "nowrap";
-
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
     onHideAgain();
   });
-
   return btn;
 }
 
 function getItemLabel(item) {
   if (typeof item === "string") return item;
   return item.word || item.term || item.username || item.account || "";
-}
-
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function hasExactMatch(pageText, rawTerm) {
-  const term = rawTerm.trim().toLowerCase();
-  if (!term) return false;
-
-  if (term.startsWith("@")) {
-    const pattern = new RegExp(
-      `(^|[^a-zA-Z0-9_.])${escapeRegex(term)}(?=$|[^a-zA-Z0-9_.])`,
-      "i"
-    );
-    return pattern.test(pageText);
-  }
-
-  const pattern = new RegExp(
-    `(^|[^\\p{L}\\p{N}_])${escapeRegex(term)}(?=$|[^\\p{L}\\p{N}_])`,
-    "iu"
-  );
-  return pattern.test(pageText);
 }
 
 function hideElementWithPlaceholder(element, titleText, subtitleText, reportData, forceUpdate = false) {
@@ -563,7 +666,6 @@ function hideElementWithPlaceholder(element, titleText, subtitleText, reportData
   const previousDisplay = element.style.display;
   const previousVisibility = element.style.visibility;
   const previousOpacity = element.style.opacity;
-
   let hideAgainBtn = null;
   let placeholder = null;
 
@@ -583,7 +685,6 @@ function hideElementWithPlaceholder(element, titleText, subtitleText, reportData
       element.style.removeProperty("display");
       element.style.removeProperty("visibility");
       element.style.removeProperty("opacity");
-
       if (previousDisplay && previousDisplay !== "none") element.style.display = previousDisplay;
       if (previousVisibility && previousVisibility !== "hidden") element.style.visibility = previousVisibility;
       if (previousOpacity && previousOpacity !== "0") element.style.opacity = previousOpacity;
@@ -604,12 +705,8 @@ function hideElementWithPlaceholder(element, titleText, subtitleText, reportData
   return true;
 }
 
-function processMessagesSafety(
-  messages,
-  usersToHide = blockedUsers,
-  itemsToCheck = flaggedItems,
-  forceUpdate = false
-) {
+// מחליט מה להסתיר: הודעות ממשתמשים חסומים, והודעות שהמודל סימן כפוגעניות
+function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate = false) {
   const normalizedBlocked = new Set(
     (usersToHide || [])
       .map((u) => String(u).toLowerCase().replace(/^@+/, "").trim())
@@ -617,6 +714,7 @@ function processMessagesSafety(
   );
 
   let hiddenCount = 0;
+  let maxSeverity = 0;
   const matchedDetailsMap = new Map();
   const visibleMessages = [];
 
@@ -633,11 +731,7 @@ function processMessagesSafety(
     const userLabel = hasKnownUser ? `@${cleanUser}` : "משתמש לא מזוהה";
     const isBlockedUser = hasKnownUser && normalizedBlocked.has(cleanUser);
     const profileUrl = extractProfileUrlNearElement(element);
-
-    const matchedTermsForMsg = (itemsToCheck || [])
-      .map(getItemLabel)
-      .filter(Boolean)
-      .filter((term) => hasExactMatch(text, term));
+    const detection = getDetection(text);
 
     if (isBlockedUser) {
       const didHide = hideElementWithPlaceholder(
@@ -648,7 +742,12 @@ function processMessagesSafety(
           reason: "blocked_user",
           username: cleanUser,
           profileUrl,
-          messageSnippet: text.slice(0, 250)
+          messageSnippet: text.slice(0, 250),
+          // אם המודל כבר בדק את ההודעה, שולחים את מה שהוא אמר. אחרת "אחר"
+          complaintType: detection?.is_offensive ? detection.label : "other",
+          detectionScore: detection ? detection.score : 0,
+          severity: detection ? detection.severity : null,
+          modelLabel: detection ? detection.label : null
         },
         forceUpdate
       );
@@ -656,26 +755,54 @@ function processMessagesSafety(
       return;
     }
 
-    if (matchedTermsForMsg.length > 0 && element?.getAttribute("data-blockme-revealed") !== "true") {
+    if (detection?.is_offensive && element?.getAttribute("data-blockme-revealed") !== "true") {
+      const labelHe = LABELS_HE[detection.label] || detection.label;
       const didHide = hideElementWithPlaceholder(
         element,
         `${userLabel} · הודעה מוסתרת`,
-        "הודעה שזוהתה כפוגענית הוסתרה",
+        `זוהה כפוגעני: ${labelHe}`,
         {
           reason: "flagged_content",
           username: hasKnownUser ? cleanUser : "",
           profileUrl,
-          matchedTerms: matchedTermsForMsg,
-          messageSnippet: text.slice(0, 250)
+          messageSnippet: text.slice(0, 250),
+          complaintType: detection.label,
+          detectionScore: detection.score,
+          severity: detection.severity,
+          modelLabel: detection.label
         },
         forceUpdate
       );
       if (didHide) hiddenCount += 1;
 
-      matchedTermsForMsg.forEach((term) => {
-        if (!matchedDetailsMap.has(term)) matchedDetailsMap.set(term, new Set());
-        if (username) matchedDetailsMap.get(term).add(username);
-      });
+      // באנר רק מחומרה 2 ומעלה (החוזה, סעיף 4.5). חומרה 1 רק מוסתרת בשקט
+      if (detection.severity >= 2) {
+        maxSeverity = Math.max(maxSeverity, detection.severity);
+        if (!matchedDetailsMap.has(labelHe)) matchedDetailsMap.set(labelHe, new Set());
+        if (username) matchedDetailsMap.get(labelHe).add(username);
+      }
+      return;
+    }
+
+    // מצב בדיקה: כל הודעה מהצד השני מקבלת כפתור "דווח"
+    if (TEST_MODE && hasKnownUser && element?.getAttribute("data-blockme-revealed") !== "true") {
+      const didHide = hideElementWithPlaceholder(
+        element,
+        `${userLabel} · מצב בדיקה`,
+        "אפשר לדווח על ההודעה הזו",
+        {
+          reason: "test_mode",
+          username: cleanUser,
+          profileUrl,
+          messageSnippet: text.slice(0, 250),
+          complaintType: "other",
+          detectionScore: 0,
+          severity: null,
+          modelLabel: null
+        },
+        forceUpdate
+      );
+      if (didHide) hiddenCount += 1;
       return;
     }
 
@@ -698,6 +825,7 @@ function processMessagesSafety(
     messages,
     visibleMessages,
     hiddenCount,
+    maxSeverity,
     count: matches.length
   };
 }
@@ -798,7 +926,6 @@ function showBlockMeBanner(labelsList) {
   closeBtn.style.fontSize = "16px";
   closeBtn.style.lineHeight = "1";
   closeBtn.style.fontWeight = "700";
-
   closeBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -849,8 +976,11 @@ function runCheck(forceShow = false, forceUpdate = false) {
   lastPageKey = currentPageKey;
 
   const messages = extractConversationMessages();
-  const result = processMessagesSafety(messages, blockedUsers, flaggedItems, forceUpdate);
 
+  // שולחים למודל את ההודעות החדשות. כשהתשובה תחזור, runCheck ירוץ שוב
+  requestDetection(messages);
+
+  const result = processMessagesSafety(messages, blockedUsers, forceUpdate);
   if (!result.isFlagged) return;
 
   result.matches.forEach((m) => {
@@ -872,6 +1002,7 @@ function runCheck(forceShow = false, forceUpdate = false) {
 
 function scheduleCheck() {
   if (!isSocialPlatform() || !isMessagesPage()) return;
+
   clearTimeout(checkTimer);
   checkTimer = setTimeout(() => runCheck(false, false), 700);
 }
@@ -911,7 +1042,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     runCheck(true, true);
 
     const messages = extractConversationMessages();
-    const result = processMessagesSafety(messages, blockedUsers, flaggedItems, true);
+    const result = processMessagesSafety(messages, blockedUsers, true);
     const labels = result.matches.map(getItemLabel).filter(Boolean);
 
     sendResponse({
@@ -930,7 +1061,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     const messages = extractConversationMessages();
-    const result = processMessagesSafety(messages, blockedUsers, flaggedItems, false);
+    const result = processMessagesSafety(messages, blockedUsers, false);
     const labels = result.matches.map(getItemLabel).filter(Boolean);
 
     if (message.forceShow && result.isFlagged) {

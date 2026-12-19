@@ -13,6 +13,24 @@
       <span id="status-badge" class="badge">בודק...</span>
     </header>
 
+    <!-- התחברות: מוצג רק כשלא מחוברים -->
+    <section id="login-card" class="card hidden">
+      <h2>התחברות</h2>
+      <p class="status-text">התחברי עם אותו חשבון של אפליקציית BlockMe.</p>
+      <form id="login-form" class="login-form">
+        <input id="email-input" type="email" placeholder="אימייל" autocomplete="email" required />
+        <input id="password-input" type="password" placeholder="סיסמה" autocomplete="current-password" required />
+        <button type="submit" class="primary-btn">התחברי</button>
+      </form>
+      <p id="login-error" class="error-text"></p>
+    </section>
+
+    <!-- מחוברת: מוצג רק כשמחוברים -->
+    <section id="account-card" class="card account-card hidden">
+      <span id="account-email" class="status-text"></span>
+      <button id="logout-btn" type="button" class="link-btn">התנתקי</button>
+    </section>
+
     <section class="card">
       <p id="page-status" class="status-text">טוען נתונים מהעמוד...</p>
       <button id="scan-btn" type="button" class="secondary-btn">סרוק עמוד עכשיו</button>
@@ -32,7 +50,6 @@
       <ul id="blocked-list" class="blocked-list"></ul>
     </section>
   </div>
-
   <script src="popup.js"></script>
 </body>
 </html>

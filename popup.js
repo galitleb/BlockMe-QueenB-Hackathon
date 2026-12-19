@@ -1,7 +1,7 @@
 const STORAGE_KEY = "blockme_blocked_users";
-
-// כתובת שרת למשתמשים חסומים (אופציונלי — למלא כשיהיה בקאנד)
-const BLOCKED_USERS_API_URL = "";
+// שם משתמש -> profile_id בשרת. צריך את ה-id כדי למחוק (DELETE /api/blocklist/:profileId)
+const BLOCKED_IDS_KEY = "blockme_blocked_ids";
+const PLATFORM = "instagram";
 
 const statusBadge = document.getElementById("status-badge");
 const pageStatus = document.getElementById("page-status");
@@ -10,9 +10,74 @@ const blockForm = document.getElementById("block-form");
 const usernameInput = document.getElementById("username-input");
 const blockedListEl = document.getElementById("blocked-list");
 
+const loginCard = document.getElementById("login-card");
+const loginForm = document.getElementById("login-form");
+const emailInput = document.getElementById("email-input");
+const passwordInput = document.getElementById("password-input");
+const loginError = document.getElementById("login-error");
+const accountCard = document.getElementById("account-card");
+const accountEmail = document.getElementById("account-email");
+const logoutBtn = document.getElementById("logout-btn");
+
+let isLoggedIn = false;
+
 function normalizeUsername(raw = "") {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
+
+// שולח הודעה ל-background.js ומחכה לתשובה
+function sendToBackground(message) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response || null);
+      });
+    } catch (_err) {
+      resolve(null);
+    }
+  });
+}
+
+function callApi(path, method = "GET", body = null) {
+  return sendToBackground({ type: "BLOCKME_API", path, method, body });
+}
+
+// ---------- התחברות ----------
+
+function renderLoginState(loggedIn, email = "") {
+  isLoggedIn = loggedIn;
+  loginCard.classList.toggle("hidden", loggedIn);
+  accountCard.classList.toggle("hidden", !loggedIn);
+  accountEmail.innerText = loggedIn ? `מחוברת: ${email}` : "";
+}
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  loginError.innerText = "";
+  const response = await sendToBackground({
+    type: "BLOCKME_LOGIN",
+    email: emailInput.value.trim(),
+    password: passwordInput.value
+  });
+  if (!response || !response.ok) {
+    loginError.innerText = "ההתחברות נכשלה. בדקי את האימייל והסיסמה.";
+    return;
+  }
+  passwordInput.value = "";
+  renderLoginState(true, response.email);
+  await syncBlockedFromServer();
+});
+
+logoutBtn.addEventListener("click", async () => {
+  await sendToBackground({ type: "BLOCKME_LOGOUT" });
+  renderLoginState(false);
+});
+
+// ---------- רשימת החסומים ----------
 
 async function getStoredBlockedUsers() {
   try {
@@ -26,33 +91,80 @@ async function getStoredBlockedUsers() {
   }
 }
 
-async function syncBlockedUserToServer(action, username) {
-  if (!BLOCKED_USERS_API_URL) return;
-
-  try {
-    await fetch(BLOCKED_USERS_API_URL, {
-      method: action === "add" ? "POST" : "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username })
-    });
-  } catch (err) {
-    console.warn("BlockMe failed to sync blocked user to server:", err.message);
-  }
+async function getStoredIds() {
+  const data = await chrome.storage.local.get(BLOCKED_IDS_KEY);
+  return data[BLOCKED_IDS_KEY] || {};
 }
 
-async function saveBlockedUsers(users, syncAction = null, targetUser = "") {
+// שומר את הרשימה מקומית ומעדכן את הטאב הפתוח באינסטגרם
+async function saveBlockedUsers(users) {
   const cleanUsers = Array.from(new Set(users.map(normalizeUsername).filter(Boolean)));
   await chrome.storage.local.set({ [STORAGE_KEY]: cleanUsers });
-
-  if (syncAction && targetUser) {
-    syncBlockedUserToServer(syncAction, targetUser);
-  }
 
   await notifyActiveTab({
     type: "BLOCKME_BLOCKED_UPDATED",
     blockedUsers: cleanUsers
   });
   return cleanUsers;
+}
+
+// מביא את הרשימה מהשרת (GET /api/blocklist). כשמחוברים, השרת הוא המקור.
+// חסומים שנוספו מקומית לפני ההתחברות נשלחים לשרת.
+async function syncBlockedFromServer() {
+  if (!isLoggedIn) return getStoredBlockedUsers();
+
+  const localUsers = await getStoredBlockedUsers();
+  let response = await callApi("/api/blocklist");
+  if (!response || !response.ok) return localUsers;
+
+  const serverUsers = response.data.filter((item) => item.platform === PLATFORM);
+  const serverNames = new Set(serverUsers.map((item) => item.username));
+  const missingOnServer = localUsers.filter((u) => !serverNames.has(u));
+
+  for (const username of missingOnServer) {
+    await callApi("/api/blocklist", "POST", { username, platform: PLATFORM });
+  }
+  if (missingOnServer.length) {
+    response = await callApi("/api/blocklist");
+    if (!response || !response.ok) return localUsers;
+  }
+
+  const items = response.data.filter((item) => item.platform === PLATFORM);
+  const ids = {};
+  items.forEach((item) => {
+    ids[item.username] = item.profile_id;
+  });
+  await chrome.storage.local.set({ [BLOCKED_IDS_KEY]: ids });
+  const updated = await saveBlockedUsers(items.map((item) => item.username));
+  renderBlockedList(updated);
+  return updated;
+}
+
+async function addBlockedUser(username) {
+  const current = await getStoredBlockedUsers();
+  const updated = await saveBlockedUsers([...current, username]);
+  renderBlockedList(updated);
+
+  if (isLoggedIn) {
+    // 201 = נוסף, 409 = כבר חסום. בשני המקרים מרעננים מהשרת כדי לקבל את ה-profile_id
+    await callApi("/api/blocklist", "POST", { username, platform: PLATFORM });
+    await syncBlockedFromServer();
+  }
+}
+
+async function removeBlockedUser(username) {
+  const target = normalizeUsername(username);
+  const current = await getStoredBlockedUsers();
+  const updated = await saveBlockedUsers(current.filter((u) => u !== target));
+  renderBlockedList(updated);
+
+  if (isLoggedIn) {
+    const ids = await getStoredIds();
+    if (ids[target]) {
+      await callApi(`/api/blocklist/${ids[target]}`, "DELETE");
+    }
+    await syncBlockedFromServer();
+  }
 }
 
 async function getActiveTab() {
@@ -107,11 +219,7 @@ function renderBlockedList(users) {
     removeBtn.innerText = "✕";
     removeBtn.title = "הסר";
     removeBtn.addEventListener("click", async () => {
-      const current = await getStoredBlockedUsers();
-      const target = normalizeUsername(user);
-      const filtered = current.filter((u) => normalizeUsername(u) !== target);
-      const updated = await saveBlockedUsers(filtered, "remove", target);
-      renderBlockedList(updated);
+      await removeBlockedUser(user);
       await refreshPageStatus(false);
     });
 
@@ -140,6 +248,10 @@ async function refreshPageStatus(forceShow = false) {
     return;
   }
 
+  if (!isLoggedIn) {
+    pageStatus.innerText = "התחברי כדי שהמודל יבדוק את ההודעות.";
+  }
+
   if (response.isFlagged) {
     statusBadge.innerText = `${response.count || 0} זוהו`;
     const labelsText = Array.isArray(response.labels) && response.labels.length
@@ -148,7 +260,7 @@ async function refreshPageStatus(forceShow = false) {
     pageStatus.innerText = `זוהו התאמות בהודעות: ${labelsText}`;
   } else {
     statusBadge.innerText = "תקין";
-    pageStatus.innerText = "לא זוהו התראות חדשות בשיחה הנוכחית.";
+    if (isLoggedIn) pageStatus.innerText = "לא זוהו התראות חדשות בשיחה הנוכחית.";
   }
 }
 
@@ -157,9 +269,7 @@ blockForm.addEventListener("submit", async (e) => {
   const clean = normalizeUsername(usernameInput.value);
   if (!clean) return;
 
-  const current = await getStoredBlockedUsers();
-  const updated = await saveBlockedUsers([...current, clean], "add", clean);
-  renderBlockedList(updated);
+  await addBlockedUser(clean);
   await refreshPageStatus(false);
 
   usernameInput.value = "";
@@ -171,7 +281,10 @@ scanBtn.addEventListener("click", async () => {
 });
 
 (async function initPopup() {
-  const users = await getStoredBlockedUsers();
-  renderBlockedList(users);
+  const session = await sendToBackground({ type: "BLOCKME_GET_SESSION" });
+  renderLoginState(Boolean(session?.loggedIn), session?.email || "");
+
+  renderBlockedList(await getStoredBlockedUsers());
+  await syncBlockedFromServer();
   await refreshPageStatus(false);
 })();
