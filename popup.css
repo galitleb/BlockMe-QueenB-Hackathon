@@ -1,0 +1,132 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 310px;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: linear-gradient(160deg, #bfe7f7 0%, #e4defb 100%);
+  color: #2d2b3a;
+  direction: rtl;
+}
+
+.popup-container {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.popup-header h1 {
+  margin: 0;
+  font-size: 18px;
+  color: #6d55c7;
+}
+
+.badge {
+  background-color: #c2e6f6;
+  color: #355475;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #a6d4ea;
+}
+
+.card {
+  background-color: rgba(255, 255, 255, 0.95);
+  border: 1px solid #cfc6f7;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 12px rgba(105, 155, 198, 0.16);
+}
+
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #2d2b3a;
+}
+
+.status-text {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #4a4859;
+  line-height: 1.4;
+}
+
+.block-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.block-form input {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid #c3b5f5;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background-color: #f2faff;
+  color: #2d2b3a;
+}
+
+.primary-btn,
+.secondary-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn {
+  background-color: #9b74ec;
+  color: #ffffff;
+}
+
+.secondary-btn {
+  width: 100%;
+  background-color: #c6e8f7;
+  color: #365678;
+  border: 1px solid #a7d5ea;
+}
+
+.blocked-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.blocked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #dff3fb;
+  border: 1px solid #bfe2f1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #2d2b3a;
+}
+
+.remove-btn {
+  background: transparent;
+  border: none;
+  color: #c85a8e;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+}

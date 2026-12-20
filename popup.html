@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlockMe</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-container">
+    <header class="popup-header">
+      <h1>BlockMe</h1>
+      <span id="status-badge" class="badge">בודק...</span>
+    </header>
+
+    <section class="card">
+      <p id="page-status" class="status-text">טוען נתונים מהעמוד...</p>
+      <button id="scan-btn" type="button" class="secondary-btn">סרוק עמוד עכשיו</button>
+    </section>
+
+    <section class="card">
+      <h2>משתמשים חסומים</h2>
+      <form id="block-form" class="block-form">
+        <input
+          id="username-input"
+          type="text"
+          placeholder="שם משתמש (למשל tomer_99)"
+          autocomplete="off"
+        />
+        <button type="submit" class="primary-btn">הוסף</button>
+      </form>
+      <ul id="blocked-list" class="blocked-list"></ul>
+    </section>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
