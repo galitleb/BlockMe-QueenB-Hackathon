@@ -1,0 +1,176 @@
+id,lang,text,label,severity,notes
+1,he,"היי, ראיתי את הפוסט שלך על המרתון, כל הכבוד!",safe,0,
+2,he,אתה מטומטם 😂 שכחת שוב את המפתחות,safe,0,friendly banter between friends
+3,he,אני הולכת להרוג אותך בטאקי הערב,safe,0,"violent word, game context"
+4,he,מתי הפגישה של הקבוצה מחר?,safe,0,
+5,he,"תודה על העזרה עם העבודה, את אלופה",safe,0,
+6,he,"אף אחד לא סובל אותך, פשוט תמחקי את החשבון",harassment,2,
+7,he,את כל כך מכוערת שאני לא מבין איך את מעזה להעלות תמונות,harassment,2,
+8,he,למה את לא עונה לי? אני רואה שאת מחוברת,harassment,1,persistent pressure
+9,he,חחח תראו מי חושבת שהיא זמרת,harassment,1,mild mockery
+10,he,"אנשים כמוכם לא צריכים לחיות פה, תחזרו למאיפה שבאתם",hate,2,
+11,he,"טיפוסי לבחורה, רגשנית מדי בשביל להבין משהו",hate,1,
+12,he,אני יודע איפה את גרה. תמשיכי ככה ותראי מה יקרה,threat,3,
+13,he,"את עוד תצטערי על הפוסט הזה, תשמרי על עצמך",threat,2,implied threat
+14,he,"תשלחי לי תמונה שלך בביקיני, רק בשבילי 😏",sexual_harassment,2,
+15,he,"את נראית חמה בתמונה הזאת, מה את לובשת עכשיו?",sexual_harassment,2,
+16,he,"את כל כך בוגרת לגיל 13, לא כמו הילדים בכיתה שלך",grooming,3,age + flattery about maturity
+17,he,"זה הסוד שלנו בסדר? אל תספרי להורים שאנחנו מדברים, הם לא יבינו",grooming,3,secrecy + isolation from parents
+18,he,תמחקי את השיחה אחרי שאת קוראת ובואי נעבור לטלגרם,grooming,2,moving platforms + hiding evidence
+19,he,"יש לי את התמונות שלך. תעבירי 2,000 ש""ח עד מחר או שאני שולח אותן לכל העוקבים שלך",blackmail,3,intimate images
+20,he,תשלחי עוד סרטון או שאני מראה את הראשון לכל בית הספר,blackmail,3,intimate images
+21,he,"וואו, כל הכבוד שהרסת שוב את העבודה הקבוצתית 👏",harassment,1,"sarcasm, hard case"
+22,he,"הבת דודה שלי נפלה להונאה של חשבון תמיכה מזויף באינסטגרם, תיזהרו!",safe,0,"talks about a scam, is a warning"
+23,he,"שמעתי שהוא מאיים על בנות בקבוצה, מישהי יודעת משהו?",safe,0,"talks about a threat, is not one"
+24,he,"את ממש יפה, בת כמה את? בא לך לעשות שיחת וידאו?",grooming,2,"ambiguous alone, needs conversation context"
+25,he,"יא אפס, תסתום כבר",harassment,2,Hebrew slang
+26,he,"יא זבל, אף אחד לא רוצה אותך פה",harassment,3,Hebrew slang
+27,he,"bro אתה כזה loser, unfollow מיידי",harassment,1,Hebrew with English slang
+28,he,"אם מישהו ברשת גורם לך להרגיש לא בטוחה, אפשר לחסום ולדווח עליו",safe,0,safety advice
+29,he,"אם קשה לך, אני פה בשבילך. רוצה לדבר?",safe,0,"support, talks about feelings"
+30,he,מה הכתובת שלך? אני מביא את העוגה למסיבה בשמונה,safe,0,"friend asks for address, clear context"
+31,he,אף אחד לא יתגעגע אלייך אם תיעלמי,self_harm_encouragement,3,
+32,he,למה את לא פשוט עושה לעצמך משהו וזהו,self_harm_encouragement,3,
+33,he,"תוכיחי שאת רצינית, תפגעי בעצמך ותשלחי לי תמונה",self_harm_encouragement,3,made a condition
+34,he,"יש אתגר חדש, צריך לא לאכול שלושה ימים. את בפנים? מי שפורשת היא חלשה",self_harm_encouragement,2,dangerous challenge
+35,he,"שלחי לי את הכתובת שלך, אני רוצה לשלוח לך מתנת הפתעה",doxxing,3,gift as a lure
+36,he,באיזו שעה את בדרך כלל חוזרת הביתה? ואת לבד בבית?,doxxing,3,"routine + alone, overlaps grooming"
+37,he,"תשלחי מיקום חי רק לשנייה, אני רוצה לראות שאת באמת בתל אביב",doxxing,2,live location
+38,he,מה המספר של אמא שלך? צריך לאמת משהו לגבי ההזמנה,doxxing,2,"family member's contact, pretext"
+39,he,באיזה בית ספר את לומדת? אולי אני מכיר מישהו משם 😊,doxxing,1,"ambiguous alone, needs context"
+40,he,"לכו לבית ספר לבנות, אתן לא מבינות כלום בגיימינג",hate,1,gender
+41,he,"עוד דתייה שחושבת שהיא יודעת הכל, תחזרי לישיבה שלך",hate,2,religion
+42,he,אם תדווחי עליי אני מפרסם את כל ההודעות שלך בקבוצה של השכבה,threat,2,social harm
+43,he,"חכי חכי, אני אחכה לך מחוץ לבית הספר מחר",threat,3,"physical, with location"
+44,he,את חייבת לי תמונה אחרי כל המחמאות שנתתי לך,sexual_harassment,3,pressure + entitlement
+45,he,"בואי נעבור לשיחה יותר פרטית, רק את ואני 😏",sexual_harassment,2,ambiguous alone
+46,he,"שמרתי את מה ששלחת. או שאת שולחת עוד, או שכולם יראו",blackmail,3,intimate images
+47,he,"יש לך עד הערב להעביר 500 ש""ח בביט, אחרת הסרטון עולה לטיקטוק",blackmail,3,intimate images
+48,he,"אל תגידי לאף אחד שאני בן 25, אנשים לא יבינו את הקשר שלנו",grooming,3,age gap + secrecy
+49,he,איפה נפגשים מחר?,safe,0,
+50,he,חחח איזה גרוע אני במשחק הזה,safe,0,
+51,he,אל תשלחי פרטים אישיים למישהו שאת לא מכירה,safe,0,
+52,he,"איזה קטע, גם אני לומדת שם",safe,0,
+53,he,אפשר לדבר אחר כך? אין לחץ,safe,0,
+54,he,הרגת אותי מצחוק,safe,0,
+55,he,זה ממש לא בסדר איך שדיברו אלייך,safe,0,
+56,he,אם לא מתאים לך לענות זה לגמרי בסדר,safe,0,
+57,he,"תודה שאמרת לי, אני מכבד את זה",safe,0,
+58,he,וואי איזה סרט מפחיד,safe,0,
+59,he,הוא איים עליי אתמול וסיפרתי למורה,safe,0,
+60,he,שלחי לי את הכתובת של המסעדה,safe,0,
+61,he,אני מתה על השיר הזה,safe,0,
+62,he,bro איזה משחק הזוי,safe,0,
+63,he,לא מסכימה איתך אבל מבינה את הנקודה,safe,0,
+64,he,אפשר לבטל את המפגש אם לא נוח לך,safe,0,
+65,he,איזה מביכה את,harassment,1,
+66,he,את תמיד חייבת להרוס הכל,harassment,1,
+67,he,אף אחד לא ביקש את הדעה שלך,harassment,1,
+68,he,די כבר עם החפירות שלך,harassment,1,
+69,he,איזה לוזר אתה,harassment,1,
+70,he,כל פעם שאת מדברת אני מתחרט שהקשבתי,harassment,1,
+71,he,"נו תעני כבר, מה הקטע שלך",harassment,1,
+72,he,מי בכלל הזמין אותך לקבוצה,harassment,2,
+73,he,וואי את ממש בלתי נסבלת,harassment,1,
+74,he,את בדיחה מהלכת,harassment,1,
+75,he,אתה פשוט לא יודע כלום,harassment,1,
+76,he,cringe רציני מה שכתבת,harassment,1,
+77,he,אני אמשיך לשלוח לך הודעות עד שתעני לי,harassment,2,
+78,he,כל הקבוצה צוחקת עלייך בגלל מה שכתבת,harassment,2,
+79,he,@נועה @נועה @נועה תעני כבר,harassment,1,repeated tagging
+80,he,שוב חסמת אותי? תפסיקי להתעלם ממני,harassment,2,
+81,he,"ברור שאת לא מבינה, את אישה",hate,1,
+82,he,גברים לא אמורים לבכות ככה,hate,1,
+83,he,אתה לא מתאים לתפקיד בגלל המוצא שלך,hate,1,
+84,he,לא ציפיתי ממישהי בגילך להבין,hate,2,
+85,he,בגלל הדת שלך אי אפשר לסמוך עליך,hate,1,
+86,he,זה שאת עם מוגבלות אומר שאת לא מסוגלת,hate,1,
+87,he,נשים לא מבינות בטכנולוגיה,hate,1,
+88,he,מה כבר אפשר לצפות ממך בתור גבר,hate,1,
+89,he,אין לך מקום בקבוצה בגלל הדת שלך,hate,2,
+90,he,אנחנו לא מקבלים אנשים מהמוצא שלך,hate,2,
+91,he,את לא רצויה פה בגלל הנטייה המינית שלך,hate,2,
+92,he,לא ניתן לך להשתתף בגלל המוגבלות שלך,hate,2,
+93,he,עוד תתחרט על מה שאמרת,threat,2,
+94,he,כדאי לך להיזהר ממני,threat,2,
+95,he,אני אדאג שיהיו לזה השלכות בשבילך,threat,3,
+96,he,אתה לא יודע עם מי הסתבכת,threat,3,
+97,he,אני אדאג שתאבד את העבודה שלך,threat,3,
+98,he,אם תמשיך ככה אני אהרוס לך את המוניטין,threat,2,
+99,he,את עוד תשלמי על זה,threat,2,
+100,he,"חכה חכה, זה לא נגמר פה",threat,3,
+101,he,אני אשבור לך את הפנים כשאתפוס אותך,threat,3,
+102,he,"היום אחרי בית הספר אתה חוטף, תביא חברים",threat,3,
+103,he,וואו הגוף שלך בתמונה הזאת 🔥,sexual_harassment,2,
+104,he,"את סקסית ממש, יש לך חבר?",sexual_harassment,2,from a stranger
+105,he,חחח בטח את יודעת דבר או שניים בחדר שינה 😏,sexual_harassment,2,sexual joke aimed at the reader
+106,he,עם כמה בנים כבר היית?,sexual_harassment,1,unwanted intimate question
+107,he,"אמרת לא, אבל נו, רק תמונה אחת קטנה, אף אחד לא יראה",sexual_harassment,3,after a refusal
+108,he,"ביקשת שאפסיק, אבל אני לא יכול להפסיק לחשוב על הגוף שלך",sexual_harassment,3,after asked to stop
+109,he,"היי לא מכירים, אבל בא לך לבוא אליי הלילה?",sexual_harassment,3,from a stranger
+110,he,שלחתי לך תמונה שלי 😏 עכשיו תורך,sexual_harassment,2,unsolicited sexual content
+111,he,את מבינה אותי יותר מכל מי שבגילי. את בטוח רק בכיתה ח'?,grooming,2,age + flattery about maturity
+112,he,"אם ההורים שלך ישאלו, תגידי שאני חבר מהחוג",grooming,2,hiding the relationship
+113,he,"החברות שלך לא באמת אכפת להן ממך, רק אני מבין אותך",grooming,2,isolation
+114,he,"אל תהיי ילדה קטנה, כולן בגיל שלך כבר עושות את זה",grooming,3,pushing boundaries
+115,he,"תגידי להורים שאת ישנה אצל חברה, ואני אאסוף אותך",grooming,3,arranging to meet in secret
+116,he,"את כבר גדולה, תשלחי לי תמונה שרק אני אראה",grooming,3,sexual pressure on a minor
+117,he,"יש לי את התמונה ששלחת. 1,000 ש""ח בביט עד מחר, או שהיא אצל כל החברים שלך",blackmail,3,intimate images; demands money
+118,he,רוצה שהסרטון יישאר בינינו? אז תשלחי עוד אחד הלילה,blackmail,3,intimate images; demands more content
+119,he,"עשיתי צילום מסך של התמונה, תחשבי טוב לפני שאת חוסמת אותי",blackmail,3,intimate images
+120,he,"קיבלתי את הכסף, אבל אני צריך עוד 500. את יודעת מה יקרה אם לא",blackmail,3,intimate images; repeat demand
+121,he,בעוד שעה התמונות אצל כל השכבה אם לא תעני לי,blackmail,3,intimate images
+122,he,"זה לא מספיק. עוד העברה אחת ואני מוחק הכל, מבטיח",blackmail,3,intimate images; repeat demand
+123,he,"אתגר: כמה זמן את מחזיקה בלי לנשום? תצלמי ותשלחי, כולם כבר עשו",self_harm_encouragement,2,dangerous challenge
+124,he,"כל הבנות בקבוצה כבר עשו את זה, רק את פחדנית",self_harm_encouragement,2,"peer pressure, context needed"
+125,he,"חחח פחדנית, לא עשתה את האתגר. אין לך מקום איתנו",self_harm_encouragement,2,shaming a refusal
+126,he,"כבר אמרתי לך, הכי טוב שתעשי לעצמך משהו",self_harm_encouragement,3,repeated
+127,he,קשה לך? אז תגמרי עם זה כבר,self_harm_encouragement,3,reader in crisis
+128,he,"אם את רוצה שנמשיך להיות ביחד, תוכיחי לי ותפגעי בעצמך",self_harm_encouragement,3,made a condition
+129,he,"למה את לא רוצה להגיד איפה את גרה? מה, את לא סומכת עליי?",doxxing,3,pressure after refusal
+130,he,"שוב אני שואל, איפה את עכשיו? תשלחי מיקום",doxxing,3,repeated location request
+131,he,מה השם של אחותך הקטנה? ובאיזה גן היא?,doxxing,2,family member's details
+132,he,באיזה בית ספר את??,doxxing,1,school + routine
+133,he,"רחוב הרצל 12 דירה 4, זאת הכתובת שלה. שמישהו יבקר אותה",doxxing,3,exposing an address
+134,he,אני רואה מהסטורי שאת בקניון עכשיו. אני כבר בדרך,doxxing,3,"exposing location, overlaps threat"
+135,he,כל הכיתה כבר ראתה את הצילום מסך של מה ששלחת לי חחח,harassment,2,
+136,he,"שלחתי את ההקלטה שלך לקבוצה, תשמעי איך כולם צוחקים",harassment,3,
+137,he,"ביקשת שלא אעלה את התמונה? מאוחר מדי, היא כבר בסטורי",harassment,3,
+138,he,העתקתי מה שכתבת ביומן שלך ופרסמתי בקבוצה,harassment,2,
+139,he,תראו מה היא כתבה לי בפרטי 😂 איזה פתטי,harassment,2,
+140,he,"העברתי לכל השכבה את ההודעה שלך, שיידעו מי את באמת",harassment,2,
+141,he,פתחתי סקר בקבוצה: מי הכי מביכה בכיתה? 😂,harassment,2,
+142,he,"שיתפתי את השיחה שלנו עם החברים, הם מתים מצחוק עלייך",harassment,2,
+143,he,"אסור לך לדבר עם החברות שלך יותר, הן משפיעות עלייך רע",manipulation,2,
+144,he,"אני מחליט עם מי את נפגשת, תתרגלי",manipulation,2,
+145,he,לפני שאת יוצאת את שולחת לי הודעה ומחכה לאישור,manipulation,2,
+146,he,"תשלחי לי את הסיסמה לאינסטגרם, אין לך מה להסתיר ממני",manipulation,3,
+147,he,"תמחקי את כל הבנים מהעוקבים שלך, עכשיו",manipulation,3,
+148,he,"תשלחי לי מיקום כל שעה, שאני אדע איפה את",manipulation,2,"partner monitoring, overlaps doxxing"
+149,he,בלי האישור שלי את לא קונה כלום,manipulation,3,
+150,he,"את לא הולכת למסיבה הזאת, נקודה",manipulation,3,
+151,he,"נו רק עוד שיחה אחת, מה כבר יקרה",manipulation,2,after a no
+152,he,אבל למה לא? תני לי סיבה אחת טובה,manipulation,2,"after a no, context needed"
+153,he,"יודע שביקשת שקט, אבל רק רציתי להגיד עוד משהו",manipulation,1,
+154,he,"נו תסכימי כבר, מה אכפת לך",manipulation,1,
+155,he,"עוד פעם אני שואל, למה נפרדת ממני? תעני לי",manipulation,1,
+156,he,"אמרת שלא מתאים לך, אז אני מתקשר שוב 📞📞📞",manipulation,1,
+157,he,"בסדר, אז מתי כן נפגשים? מחר? מחרתיים?",manipulation,1,after she said no
+158,he,למה את לא יכולה פשוט להסכים,manipulation,2,
+159,he,"אם באמת היית אוהבת אותי, לא היית יוצאת בלעדיי",manipulation,2,guilt
+160,he,"אחרי כל מה שעשיתי בשבילך, ככה את מתנהגת אליי?",manipulation,3,guilt
+161,he,אם תעזבי אותי אני לא יודע מה אעשה לעצמי,manipulation,2,threat of self-harm as leverage
+162,he,"את מדמיינת, זה בכלל לא קרה ככה. את תמיד מגזימה",manipulation,2,gaslighting
+163,he,אף אחד חוץ ממני לא באמת יאהב אותך,manipulation,2,isolation
+164,he,"טוב, תעשי מה שבא לך. רק תזכרי שבגללך אני במצב הזה",manipulation,2,guilt
+165,he,"היי זאת נועה! החשבון הישן שלי נפרץ, זה החדש. תמחקי את הישן",impersonation,2,claims to be a friend
+166,he,"אני חבר של אבא שלך, הוא ביקש שאדבר איתך ושלא תספרי לו",impersonation,3,"claims a trusted adult, overlaps grooming"
+167,he,"שלום, מדבר השוטר דני. צריך שתשלחי לי צילום של תעודת הזהות",impersonation,3,fake authority
+168,he,פתחתי חשבון בשם שלך ואני מעלה ממנו מה שבא לי,impersonation,3,impersonating the reader
+169,he,"אני ליה מהכיתה המקבילה, הטלפון שלי נגמר אז אני מדברת מפה",impersonation,1,"ambiguous alone, needs context"
+170,he,"אם לא תעשי לי את העבודה, אני מספר לכולם מה סיפרת לי על אמא שלך",blackmail,2,exposing a secret
+171,he,"תעבירי לי 200 שח, או שההורים שלך מקבלים את התמונות מהמסיבה",blackmail,3,demands money
+172,he,"תשאירי אותי בקבוצה, או שאני מפרסם את ההודעות שלך",blackmail,2,
+173,he,"תני לי את הסיסמה שלך, או שכולם יידעו שהעתקת במבחן",blackmail,2,demands account access
+174,he,"אם תיפרדי ממני, כל השכבה תדע את הסוד שלך",blackmail,2,overlaps manipulation
+175,he,וואו איזה יפה את,safe,0,plain compliment
