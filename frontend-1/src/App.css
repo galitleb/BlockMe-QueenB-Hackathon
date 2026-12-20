@@ -1,0 +1,722 @@
+
+/* משתני צבע וזכוכית (בהיר וכהה)  */
+:root {
+  --purple-grad: linear-gradient(135deg, #9376ea 0%, #c4b5fd 100%);
+  --purple-shadow: 0 4px 12px rgba(167, 139, 250, 0.25);
+  --purple-deep: #5b21b6;
+
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-bg-strong: rgba(255, 255, 255, 0.68);
+  --glass-bg-soft: rgba(255, 255, 255, 0.48);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --input-bg: rgba(255, 255, 255, 0.78);
+  --input-border: rgba(148, 163, 184, 0.45);
+  --text-main: #1e293b;
+  --text-muted: #334155;
+  --target-bg: rgba(147, 118, 234, 0.08);
+  --target-border: rgba(147, 118, 234, 0.18);
+  --card-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+.app-wrapper.dark {
+  --glass-bg: rgba(15, 23, 42, 0.72);
+  --glass-bg-strong: rgba(30, 41, 59, 0.65);
+  --glass-bg-soft: rgba(30, 41, 59, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --input-bg: rgba(30, 41, 59, 0.85);
+  --input-border: rgba(255, 255, 255, 0.18);
+  --text-main: #f8fafc;
+  --text-muted: #cbd5e1;
+  --target-bg: rgba(196, 181, 253, 0.1);
+  --target-border: rgba(196, 181, 253, 0.2);
+  --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/*  בסיס ורקע */
+body {
+  margin: 0;
+  font-family: 'Rubik', system-ui, -apple-system, sans-serif;
+  direction: rtl;
+}
+
+.app-wrapper {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #ccfbf1 0%, #bae6fd 48%, #e9d5ff 100%);
+  color: var(--text-main);
+  overflow-x: hidden;
+  transition: background 0.4s ease, color 0.4s ease;
+}
+
+.app-wrapper.dark {
+  background: linear-gradient(135deg, #0f172a 0%, #164e63 50%, #3b0764 100%);
+}
+
+.soft-waves {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 220px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/*  כותרת עליונה וניווט */
+.top-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 24px;
+}
+
+.logo-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.theme-btn {
+  background: var(--glass-bg);
+  color: var(--text-main);
+  border: 1px solid var(--glass-border);
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, background 0.3s ease;
+}
+
+.theme-btn:hover {
+  transform: scale(1.03);
+}
+
+.nav-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 640px;
+  margin: 6px auto 28px;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+
+.nav-btn {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.nav-btn:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.dark .nav-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/*  מצבים סגולים  */
+.nav-btn.active,
+.toggle-btn.on,
+.submit-btn,
+.tag-chip.selected,
+.template-badge,
+.comment-btn {
+  background: var(--purple-grad);
+  color: #ffffff;
+}
+
+.nav-btn.active,
+.tag-chip.selected,
+.template-badge,
+.comment-btn {
+  box-shadow: var(--purple-shadow);
+}
+
+/* אזור מרכזי וכרטיס ראשי  */
+.main-container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: 0 16px 60px;
+}
+
+.preview-card {
+  max-width: 600px;
+  margin: 0 auto;
+  padding:  22px 26px;
+  border-radius: 26px;
+  background: var(--glass-bg);
+  border: 1.5px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--card-shadow);
+  text-align: right;
+  transition: all 0.3s ease;
+}
+
+.preview-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+}
+
+.card-subtitle {
+  margin: 0 0 22px;
+  font-size: 0.95rem;
+  opacity: 0.78;
+}
+
+/*  דף הבית  */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+  text-align: right;
+}
+
+.feature-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.06);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.feature-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.12);
+}
+
+.feature-card strong {
+  display: block;
+  color: var(--purple-deep);
+  margin-bottom: 6px;
+  font-size: 1rem;
+}
+
+.dark .feature-card strong {
+  color: #ddd6fe;
+}
+
+.feature-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+
+/*  טופס דיווח */
+.report-form,
+.form-group,
+.feed-list,
+.comments-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-form { gap: 16px; }
+.form-group { gap: 6px; }
+.feed-list { gap: 16px; }
+
+.form-group label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.form-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+
+.anon-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+}
+
+.anon-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.anon-desc {
+  font-size: 0.82rem;
+  opacity: 0.75;
+}
+
+.toggle-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: none;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  background: #cbd5e1;
+  color: #1e293b;
+  transition: all 0.25s ease;
+}
+
+.submit-btn {
+  margin-top: 6px;
+  padding: 13px;
+  border: none;
+  border-radius: 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.3);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.submit-btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.95;
+}
+
+.success-box {
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--glass-bg-strong);
+  border: 1px solid #ede5ff;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.08);
+  text-align: center;
+}
+
+.secondary-btn {
+  margin-top: 12px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tags-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.tag-chip {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--glass-border);
+  background: var(--glass-bg-soft);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tag-chip:hover {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.tag-chip.selected {
+  border-color: transparent;
+}
+
+/* === 8. מסך קהילה ותגובות === */
+.community-composer,
+.post-card {
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1.5px solid var(--glass-border);
+  display: flex;
+  flex-direction: column;
+}
+
+.community-composer {
+  background: var(--glass-bg-soft);
+  margin-bottom: 24px;
+  gap: 12px;
+}
+
+.post-card {
+  background: var(--glass-bg-strong);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  gap: 10px;
+}
+
+.post-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.template-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.post-meta {
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+
+.post-body {
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+
+.post-target {
+  font-size: 0.86rem;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--target-bg);
+  border: 1px solid var(--target-border);
+  word-break: break-all;
+}
+
+.comments-section {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  gap: 8px;
+}
+
+.comment-item {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg);
+  font-size: 0.88rem;
+}
+
+.comment-btn {
+  padding: 0 16px;
+  border-radius: 12px;
+  border: none;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+  text-align: center;
+}
+
+.stats-grid .feature-card {
+  padding: 14px 8px;
+}
+
+/* === רשימות, מלבנים וסטטוסים בפרופיל האישי === */
+.profile-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1.5px solid rgba(147, 118, 234, 0.22);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.dark .profile-list-item {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(196, 181, 253, 0.22);
+}
+
+.profile-list-item.comment-card {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.status-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge.verified {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+
+.dark .status-badge.verified {
+  color: #6ee7b7;
+}
+
+.status-badge.pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.dark .status-badge.pending {
+  color: #fcd34d;
+}
+
+.show-more-btn {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px;
+  border-radius: 12px;
+  border: none;
+  background: var(--purple-grad);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--purple-shadow);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.show-more-btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+/* === פעולות פוסט ותפריט תגובות תומכות === */
+.post-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.emoji-reactions {
+  display: flex;
+  gap: 6px;
+}
+
+.emoji-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(147, 118, 234, 0.25);
+  background: rgba(255, 255, 255, 0.65);
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
+.emoji-btn:hover {
+  transform: scale(1.1);
+}
+
+.emoji-btn.active {
+  background: rgba(147, 118, 234, 0.32);
+  border: 2px solid #7c3aed;
+  transform: scale(1.08);
+}
+
+.add-support-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--purple-grad);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--purple-shadow);
+}
+
+.preset-comments-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid rgba(147, 118, 234, 0.3);
+  margin-top: 8px;
+}
+
+.dark .preset-comments-menu {
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.preset-comment-option {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(147, 118, 234, 0.3);
+  background: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.preset-comment-option:hover {
+  background: var(--purple-grad);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* עמוד חיפוש פרופילה */
+.search-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.search-btn {
+  padding: 0 20px;
+  border-radius: 12px;
+  border: none;
+  background: var(--purple-grad);
+  color: #ffffff;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--purple-shadow);
+}
+
+.search-results-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.clear-search-btn {
+  background: none;
+  border: none;
+  color: #7c3aed;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.search-categories-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.block-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #ef4444;
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.block-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.block-btn.blocked {
+  border-color: #64748b;
+  background: rgba(100, 116, 139, 0.16);
+  color: #475569;
+}
+
+.dark .block-btn.blocked {
+  color: #cbd5e1;
+}
+
+.clickable-post {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.clickable-post:hover {
+  transform: translateY(-2px);
+  border-color: rgba(139, 92, 246, 0.45);
+}
+
+.go-to-post-hint {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #7c3aed;
+}
+
+.post-card.highlighted-post {
+  border: 2px solid #8b5cf6;
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.22);
+  transition: all 0.3s ease;
+}
+
+.auth-card-compact {
+  max-width: 440px;
+  margin-top: 24px;
+}
+.auth-tabs-bar {
+  margin: 0 auto 20px;
+}
+.auth-tabs-bar .nav-btn {
+  flex: 1;
+}
+
+
+
+
