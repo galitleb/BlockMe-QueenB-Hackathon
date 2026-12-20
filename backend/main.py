@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from routers import me, profiles, reports
+from routers import me, profiles, reports, blocklist, reports_auto
 
 from routers import detect
 
@@ -35,6 +35,8 @@ app.add_middleware(
 app.include_router(reports.router)
 app.include_router(me.router)
 app.include_router(profiles.router)
+app.include_router(blocklist.router)
+app.include_router(reports_auto.router)
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
