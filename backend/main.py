@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from routers import me, profiles, reports, blocklist, reports_auto
 
-from routers import detect
+from routers import detect,community
 
 app = FastAPI(title="BlockMe Backend API")
 logger = logging.getLogger("uvicorn.error")
@@ -55,6 +55,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 app.include_router(detect.router)
+app.include_router(community.router)
 
 
 @app.get("/")
