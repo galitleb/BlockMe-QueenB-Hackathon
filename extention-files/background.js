@@ -8,7 +8,7 @@ const LOCAL_API_URL = "http://localhost:8000";
 const RENDER_API_URL = "https://blockme-queenb-hackathon-server.onrender.com";
 
 const CONFIG = {
-  API_URL: LOCAL_API_URL, // change to RENDER_API_URL to use the live server
+  API_URL: RENDER_API_URL, // change to RENDER_API_URL to use the live server
   SUPABASE_URL: "https://zuclegvfrrlxhbbtcryu.supabase.co",
   // מפתח ציבורי (publishable). מותר שיהיה בקוד של התוסף. את המפתח הסודי (service_role) לעולם לא שמים כאן.
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_98iMYKLlkxcYAb4TPMwsfA_ovq32AUk"
