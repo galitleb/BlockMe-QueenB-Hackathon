@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from routers import me, profiles, reports
 
+from routers import detect
+
 app = FastAPI(title="BlockMe Backend API")
 logger = logging.getLogger("uvicorn.error")
 
@@ -49,6 +51,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={"error": "Invalid request parameters"},
     )
 
+
+app.include_router(detect.router)
 
 
 @app.get("/")
