@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
   "name": "BlockMe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "הגנה מפני תוכן פוגעני ומשתמשים חסומים באינסטגרם",
   "permissions": [
     "storage",
     "activeTab"
   ],
   "host_permissions": [
-    "*://*.instagram.com/*"
+    "*://*.instagram.com/*",
+    "https://blockme-queenb-hackathon-server.onrender.com/*",
+    "http://localhost:8000/*",
+    "https://zuclegvfrrlxhbbtcryu.supabase.co/*"
   ],
   "action": {
     "default_popup": "popup.html",
