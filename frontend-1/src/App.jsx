@@ -67,8 +67,8 @@ const INITIAL_COMMUNITY_POSTS = [
     template: 'שיתוף',
     author: 'משתמשת אנונימית',
     time: 'אתמול',
-    platform: 'TikTok',
-    targetLink: 'https://www.tiktok.com/@noam.official_',
+    platform: 'Instagram',
+    targetLink: '[suspicious link removed]_',
     summary: 'התחזה לעמוד רשמי וביקש צילומי מסך של החשבון.',
     comments: [],
     reactions: { '❤️': 2, '🫂': 2, '🛡️': 0, '💪': 1 },
@@ -161,20 +161,11 @@ export default function App() {
   const [showAllReports, setShowAllReports] = useState(false);
   const [showAllPosts, setShowAllPosts] = useState(false);
 
-  const myReports = [
-    { id: 1, target: '@toxic_user99', reason: 'הטרדה והודעות פוגעניות', status: 'אומת', date: 'לפני יומיים' },
-    { id: 2, target: '@fake_acc_12', reason: 'התחזות', status: 'בבדיקה', date: 'היום' },
-    { id: 3, target: '@spam_bot_il', reason: 'תגובות פוגעניות', status: 'אומת', date: 'לפני 4 ימים' },
-    { id: 4, target: '@dark_user7', reason: 'איומים', status: 'בבדיקה', date: 'לפני שבוע' },
-  ];
+  const myReports = [];
 
   const myPosts = posts.filter((p) => p.isMine);
 
-  const [blockedProfiles, setBlockedProfiles] = useState([
-    { id: 1, username: '@toxic_user99', platform: 'Instagram', date: '12.12.2026' },
-    { id: 2, username: '@spam_bot_il', platform: 'Instagram', date: '10.12.2026' },
-    { id: 3, username: '@dark_commenter', platform: 'Instagram', date: '05.12.2026' },
-  ]);
+  const [blockedProfiles, setBlockedProfiles] = useState([]);
 
   const categoryOptions = ['הטרדה', 'איומים', 'התחזות', 'הונאה', 'אחר'];
   const [openCommentPostId, setOpenCommentPostId] = useState(null);
@@ -182,16 +173,13 @@ export default function App() {
   const templateOptions = ['אזהרה', 'שיתוף'];
 
   const presetComments = [
-    'את לא לבד ❤️',
-    'מחבקת אותך ושולחת המון כוח 🫂',
-    'זה לגמרי לא אשמתך 💜',
-    'כאן בשבילך, תרגישי חופשייה לפרוק',
-    'גם לי זה קרה',
-    'מזדהה איתך',
-    'תודה על השיתוף, זה ממש חשוב!',
-    'תודה שהזהרת, חסמתי גם אצלי 🛡️',
-    'כל הכבוד שדיווחת על זה 💪',
-    'גאה בך שבחרת לשתף ולדבר✨',
+    'את לא לבד',
+    'שולחת לך חיזוק',
+    'גם לי זה קרה!',
+    'תודה על האזהרה',
+    'טוב לדעת, אשים לב',
+    'ממליצה לחסום את החשבון',
+    'תודה ששיתפת',
   ];
 
   const reactionEmojis = ['❤️', '🫂', '🛡️', '💪'];
@@ -625,9 +613,6 @@ export default function App() {
                     onChange={(e) => setPlatform(e.target.value)}
                   >
                     <option value="Instagram">Instagram</option>
-                    <option value="TikTok">TikTok</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="Facebook">Facebook</option>
                   </select>
                 </div>
 
@@ -862,9 +847,6 @@ export default function App() {
                   onChange={(e) => setPostPlatform(e.target.value)}
                 >
                   <option value="Instagram">Instagram</option>
-                  <option value="TikTok">TikTok</option>
-                  <option value="WhatsApp">WhatsApp</option>
-                  <option value="Facebook">Facebook</option>
                 </select>
               </div>
 
