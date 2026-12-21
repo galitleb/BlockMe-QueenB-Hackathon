@@ -2,6 +2,20 @@ import React, { useState, useEffect } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
 import AuthPage from './AuthPage';
+import {
+  getComplaintTypes,
+  getMyReports,
+  getBlocklist,
+  blockUser,
+  unblockUser,
+  createReport,
+  uploadReportEvidence,
+  searchProfiles,
+  getCommentOptions,
+  getPosts,
+  createPost,
+  addPostComment,
+} from './api';
 
 // נתוני דמה ראשוניים למסך החיפוש)
 const INITIAL_REPORTED_PROFILES = [
@@ -82,12 +96,15 @@ export default function App() {
   const [reportedProfiles, setReportedProfiles] = useState(INITIAL_REPORTED_PROFILES);
   const [platform, setPlatform] = useState('Instagram');
   const [profileLink, setProfileLink] = useState('');
-  const [selectedCategories, setSelectedCategories] = useState(['הטרדה']);
+  const [selectedCategories, setSelectedCategories] = useState(['harassment']);
   const [otherCategory, setOtherCategory] = useState('');
   const [description, setDescription] = useState('');
   const [screenshotName, setScreenshotName] = useState('');
+  const [screenshotFile, setScreenshotFile] = useState(null);
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState('');
   const [lastReportedData, setLastReportedData] = useState(null);
   const [isAutoPostPublished, setIsAutoPostPublished] = useState(false); 
   const [searchInput, setSearchInput] = useState('');
@@ -115,38 +132,140 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // שליחת חיפוש רק בלחיצה על Enter
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setActiveSearch(searchInput.trim());
+  
+  // טעינת נתונים מהשרת (סוגי תלונות, תגובות, פרופיל וקהילה)
+  useEffect(() => {
+    getComplaintTypes()
+      .then((types) => {
+        if (Array.isArray(types) && types.length > 0) setCategoryOptions(types);
+      })
+      .catch(() => {});
+
+    getCommentOptions()
+      .then((options) => {
+        if (Array.isArray(options) && options.length > 0) setPresetComments(options);
+      })
+      .catch(() => {});
+
+    if (!session) return;
+
+    Promise.allSettled([getMyReports(), getBlocklist(), getPosts()]).then(
+      ([reportsRes, blocklistRes, postsRes]) => {
+        if (reportsRes.status === 'fulfilled' && Array.isArray(reportsRes.value)) {
+          setMyReports(reportsRes.value);
+        }
+        if (blocklistRes.status === 'fulfilled' && Array.isArray(blocklistRes.value)) {
+          setBlockedProfiles(blocklistRes.value);
+        }
+        if (postsRes.status === 'fulfilled' && Array.isArray(postsRes.value?.posts)) {
+          setPosts(postsRes.value.posts);
+        }
+      }
+    );
+  }, [session]);
+
+  const handleSearchSubmit = async (e) => {
+      e.preventDefault();
+      const query = searchInput.trim();
+      setActiveSearch(query);
+      if (query.length < 2) return;
+
+      setApiError('');
+      try {
+        const results = await searchProfiles(query, 'instagram');
+        const formatted = (results || []).map((p) => ({
+          id: p.id,
+          username: p.username,
+          platform: p.platform,
+          profileLink: `https://www.instagram.com/${p.username}`,
+          reportsCount: p.reports_count ?? 0,
+          complaintTypes: p.complaint_types || [],
+        }));
+        setReportedProfiles(formatted);
+      } catch (err) {
+        setApiError(err.message || 'שגיאה בחיפוש פרופיל');
+      }
+    };
+
+  const handleToggleBlock = async (profile) => {
+    const rawUsername = profile.username.replace(/^@/, '').toLowerCase();
+    const existing = blockedProfiles.find(
+      (b) => b.username.replace(/^@/, '').toLowerCase() === rawUsername
+    );
+
+    try {
+      if (existing) {
+        const targetId = existing.profile_id || existing.id;
+        await unblockUser(targetId);
+        setBlockedProfiles((prev) =>
+          prev.filter((b) => (b.profile_id || b.id) !== targetId)
+        );
+      } else {
+        const added = await blockUser(
+          rawUsername,
+          (profile.platform || 'instagram').toLowerCase()
+        );
+        if (added) {
+          setBlockedProfiles((prev) => [added, ...prev]);
+        }
+      }
+    } catch (err) {
+      setApiError(err.message || 'שגיאה בעדכון החסימה');
+    }
   };
   
-  // חסימה / הסרת חסימה של פרופיל (מתחבר למונה בפרופיל האישי)
-  const handleToggleBlock = (profile) => {
-    const cleanHandle = profile.username.startsWith('@')
-      ? profile.username
-      : `@${profile.username}`;
+  const handleReportSubmit = async (e) => {
+    e.preventDefault();
+    if (!profileLink.trim()) return;
 
-    setBlockedProfiles((prev) => {
-      const isAlreadyBlocked = prev.some(
-        (b) => b.username.toLowerCase() === cleanHandle.toLowerCase()
-      );
-      if (isAlreadyBlocked) {
-        return prev.filter(
-          (b) => b.username.toLowerCase() !== cleanHandle.toLowerCase()
-        );
+    setIsSubmitting(true);
+    setApiError('');
+
+    const extractedName =
+      profileLink.replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '') ||
+      profileLink.trim();
+
+    const complaintType = selectedCategories[0] || 'other';
+    const fullDescription =
+      complaintType === 'other' && otherCategory.trim()
+        ? `${otherCategory.trim()}${description.trim() ? ' - ' + description.trim() : ''}`
+        : description.trim();
+
+    try {
+      const created = await createReport({
+        username: extractedName,
+        platform: platform.toLowerCase(),
+        profileUrl: profileLink.trim(),
+        complaintType,
+        description: fullDescription,
+        isAnonymous,
+      });
+
+      if (screenshotFile && created?.id) {
+        await uploadReportEvidence(created.id, screenshotFile);
       }
-      return [
-        {
-          id: Date.now(),
-          username: cleanHandle,
-          platform: profile.platform || 'Instagram',
-          date: 'היום',
-        },
-        ...prev,
-      ];
-    });
+
+      setLastReportedData({
+        platform: platform.toLowerCase(),
+        profileLink: profileLink.trim(),
+        categories: selectedCategories.map(
+          (id) => categoryOptions.find((opt) => opt.id === id)?.label || id
+        ),
+      });
+      setIsAutoPostPublished(false);
+      setIsSubmitted(true);
+
+      // רענון רשימת הדיווחים שלי בפרופיל
+      getMyReports()
+        .then((reps) => Array.isArray(reps) && setMyReports(reps))
+        .catch(() => {});
+    } catch (err) {
+      setApiError(err.message || 'שגיאה בשליחת הדיווח');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
 
   //  נתוני קהילה 
   const [posts, setPosts] = useState(INITIAL_COMMUNITY_POSTS);
@@ -161,18 +280,23 @@ export default function App() {
   const [showAllReports, setShowAllReports] = useState(false);
   const [showAllPosts, setShowAllPosts] = useState(false);
 
-  const myReports = [];
+  const [myReports, setMyReports] = useState([]);
 
   const myPosts = posts.filter((p) => p.isMine);
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
 
-  const categoryOptions = ['הטרדה', 'איומים', 'התחזות', 'הונאה', 'אחר'];
+  const [categoryOptions, setCategoryOptions] = useState([
+    { id: 'harassment', label: 'הטרדה' },
+    { id: 'threat', label: 'איום' },
+    { id: 'impersonation', label: 'התחזות' },
+    { id: 'other', label: 'אחר' },
+  ]);
   const [openCommentPostId, setOpenCommentPostId] = useState(null);
 
   const templateOptions = ['אזהרה', 'שיתוף'];
 
-  const presetComments = [
+  const [presetComments, setPresetComments] = useState([
     'את לא לבד',
     'שולחת לך חיזוק',
     'גם לי זה קרה!',
@@ -180,7 +304,7 @@ export default function App() {
     'טוב לדעת, אשים לב',
     'ממליצה לחסום את החשבון',
     'תודה ששיתפת',
-  ];
+  ]);
 
   const reactionEmojis = ['❤️', '🫂', '🛡️', '💪'];
 
@@ -190,73 +314,10 @@ export default function App() {
     );
   };
 
-  // שליחת דיווח ידני + עדכון הספירה במאגר החיפוש
-  const handleReportSubmit = (e) => {
-    e.preventDefault();
-    if (!profileLink.trim()) return;
-
-    // שמירת פרטי הדיווח האחרון עבור כפתור הפרסום האוטומטי
-    setLastReportedData({
-      platform,
-      profileLink: profileLink.trim(),
-      categories: [...selectedCategories],
-    });
-    setIsAutoPostPublished(false);
-
-
-    const cleanCategories = selectedCategories.map((c) =>
-      c === 'אחר' && otherCategory.trim() ? otherCategory.trim() : c
-    );
-
-    const extractedName =
-      profileLink.replace(/\/+$/, '').split('/').pop() || profileLink;
-
-    setReportedProfiles((prev) => {
-      const existingIndex = prev.findIndex(
-        (p) => p.profileLink.toLowerCase() === profileLink.trim().toLowerCase()
-      );
-
-      if (existingIndex !== -1) {
-        const updated = [...prev];
-        const existing = updated[existingIndex];
-        const updatedCounts = { ...existing.categoryCounts };
-
-        cleanCategories.forEach((cat) => {
-          updatedCounts[cat] = (updatedCounts[cat] || 0) + 1;
-        });
-
-        updated[existingIndex] = {
-          ...existing,
-          reportsCount: existing.reportsCount + 1,
-          categoryCounts: updatedCounts,
-        };
-        return updated;
-      }
-
-      const initialCounts = {};
-      cleanCategories.forEach((cat) => {
-        initialCounts[cat] = 1;
-      });
-
-      return [
-        {
-          id: Date.now(),
-          username: extractedName,
-          platform,
-          profileLink: profileLink.trim(),
-          reportsCount: 1,
-          categoryCounts: initialCounts,
-        },
-        ...prev,
-      ];
-    });
-
-    setIsSubmitted(true);
-  };
 
   const handleResetReport = () => {
     setProfileLink('');
-    setSelectedCategories(['הטרדה']);
+    setSelectedCategories(['harassment']);
     setOtherCategory('');
     setDescription('');
     setScreenshotName('');
@@ -631,20 +692,19 @@ export default function App() {
 
                 <div className="form-group">
                   <label>סוג התלונה (ניתן לבחור כמה):</label>
-                  <div className="tags-container">
-                    {categoryOptions.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        className={`tag-chip ${selectedCategories.includes(cat) ? 'selected' : ''}`}
-                        onClick={() => toggleCategory(cat)}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-
-                  {selectedCategories.includes('אחר') && (
+                    <div className="tags-container">
+                      {categoryOptions.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          className={`tag-chip ${selectedCategories.includes(cat.id) ? 'selected' : ''}`}
+                          onClick={() => toggleCategory(cat.id)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                    {selectedCategories.includes('other') && (
                     <input
                       type="text"
                       className="form-input"
@@ -673,9 +733,11 @@ export default function App() {
                     type="file"
                     accept="image/*"
                     className="form-input"
-                    onChange={(e) =>
-                      setScreenshotName(e.target.files?.[0]?.name || '')
-                    }
+                       onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setScreenshotFile(file);
+                      setScreenshotName(file?.name || '');
+                    }}
                   />
                   {screenshotName && <small>קובץ נבחר: {screenshotName}</small>}
                 </div>
@@ -697,10 +759,11 @@ export default function App() {
                     {isAnonymous ? 'מופעל' : 'כבוי'}
                   </button>
                 </div>
-
-                <button type="submit" className="submit-btn">
-                  שליחת דיווח
+                {apiError && <p style={{ color: '#dc2626', marginBottom: '10px', fontSize: '0.9rem' }}>{apiError}</p>}
+                <button type="submit" className="submit-btn" disabled={isSubmitting}>
+                  {isSubmitting ? 'שולח... (השרת מתעורר, עד דקה)' : 'שליחת דיווח'}
                 </button>
+                
               </form>
             )}
           </div>
@@ -875,8 +938,8 @@ export default function App() {
                 />
               </div>
 
-              <button type="submit" className="submit-btn">
-                פרסום בקהילה
+              <button type="submit" className="submit-btn" disabled={isSubmitting}>
+                 {isSubmitting ? 'מפרסם...' : 'פרסום בקהילה'}
               </button>
             </form>
 
@@ -934,7 +997,7 @@ export default function App() {
                         </button>
                       </div>
 
-                    {/* תפריט 10 התגובות הקבועות */}
+                    {/* תפריט התגובות הקבועות */}
                     {isMenuOpen && (
                       <div className="preset-comments-menu">
                         {presetComments.map((text, idx) => (
