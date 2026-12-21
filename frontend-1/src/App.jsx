@@ -14,6 +14,7 @@ import {
   getCommentOptions,
   getPosts,
   createPost,
+  getPostComments,
   addPostComment,
 } from './api';
 
@@ -60,34 +61,7 @@ const INITIAL_REPORTED_PROFILES = [
   },
 ];
 
-const INITIAL_COMMUNITY_POSTS = [
-  {
-    id: 101,
-    isMine: false,
-    template: 'אזהרה',
-    author: 'משתמשת אנונימית',
-    time: 'לפני שעתיים',
-    platform: 'Instagram',
-    targetLink: 'https://www.instagram.com/example_user',
-    summary: 'פונה בהודעות פרטיות ומבטיח רווחים מהירים תמורת העברת פרטים.',
-    comments: [
-      { id: 1, author: 'משתמשת אנונימית', text: 'תודה על השיתוף, זה ממש חשוב!' },
-    ],
-    reactions: { '❤️': 2, '🫂': 1, '🛡️': 1, '💪': 0 },
-  },
-  {
-    id: 102,
-    isMine: true,
-    template: 'שיתוף',
-    author: 'משתמשת אנונימית',
-    time: 'אתמול',
-    platform: 'Instagram',
-    targetLink: '[suspicious link removed]_',
-    summary: 'התחזה לעמוד רשמי וביקש צילומי מסך של החשבון.',
-    comments: [],
-    reactions: { '❤️': 2, '🫂': 2, '🛡️': 0, '💪': 1 },
-  },
-];
+const INITIAL_COMMUNITY_POSTS = [];
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -268,7 +242,7 @@ export default function App() {
 
 
   //  נתוני קהילה 
-  const [posts, setPosts] = useState(INITIAL_COMMUNITY_POSTS);
+  const [posts, setPosts] = useState([]);
   const [postTemplate, setPostTemplate] = useState('אזהרה');
   const [postPlatform, setPostPlatform] = useState('Instagram');
   const [postTargetLink, setPostTargetLink] = useState('');
@@ -282,7 +256,9 @@ export default function App() {
 
   const [myReports, setMyReports] = useState([]);
 
-  const myPosts = posts.filter((p) => p.isMine);
+  const myPosts = posts.filter(
+    (p) => p.isMine || (session?.user?.id && p.user_id === session.user.id)
+  );
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
 
@@ -323,46 +299,63 @@ export default function App() {
     setScreenshotName('');
     setIsSubmitted(false);
   };
- // פרסום פוסט בקהילה לפי תבנית
-  const handlePostSubmit = (e) => {
-    e.preventDefault();
-    if (!postSummary.trim()) return;
+  // פרסום פוסט בקהילה לפי תבנית
+    const handlePostSubmit = async (e) => {
+      e.preventDefault();
+      if (!postSummary.trim()) return;
 
-    const newPost = {
-      id: Date.now(),
-      isMine: true,
-      template: postTemplate,
-      author: 'משתמשת אנונימית',
-      time: 'עכשיו',
-      platform: postPlatform,
-      targetLink: postTargetLink.trim(),
-      summary: postSummary.trim(),
-      comments: [],
-      reactions: { '❤️': 0, '🫂': 0, '🛡️': 0, '💪': 0 },
+      setIsSubmitting(true);
+      setApiError('');
+
+      const templateType =
+        postTemplate === 'שיתוף' || postTemplate === 'share' ? 'share' : 'warning';
+      const profileUsername = postTargetLink.trim()
+        ? postTargetLink.trim().replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '')
+        : undefined;
+
+      try {
+        const created = await createPost({
+          templateType,
+          summary: postSummary.trim(),
+          profileUsername,
+          isAnonymous: true,
+        });
+
+        setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+        setPostTargetLink('');
+        setPostSummary('');
+      } catch (err) {
+        setApiError(err.message || 'שגיאה בפרסום הפוסט');
+      } finally {
+        setIsSubmitting(false);
+      }
     };
 
-    setPosts([newPost, ...posts]);
-    setPostTargetLink('');
-    setPostSummary('');
-  };
+    // הוספת תגובה תומכת קבועה
+    const handlePresetComment = async (postId, commentText) => {
+      setApiError('');
+      try {
+        const createdComment = await addPostComment(postId, {
+          content: commentText,
+          isAnonymous: true,
+        });
 
-  // הוספת תגובה תומכת קבועה
-  const handlePresetComment = (postId, commentText) => {
-    setPosts((prev) =>
-      prev.map((post) =>
-        post.id === postId
-          ? {
-              ...post,
-              comments: [
-                ...(post.comments || []),
-                { id: Date.now(), text: commentText, date: 'עכשיו' },
-              ],
-            }
-          : post
-      )
-    );
-    setOpenCommentPostId(null);
-  };
+        setPosts((prev) =>
+          prev.map((post) =>
+            post.id === postId
+              ? {
+                  ...post,
+                  comments: [...(post.comments || []), createdComment],
+                  comments_count: (post.comments_count || 0) + 1,
+                }
+              : post
+          )
+        );
+        setOpenCommentPostId(null);
+      } catch (err) {
+        setApiError(err.message || 'שגיאה בשליחת התגובה');
+      }
+    };
 
   // לחיצה על אימוגי
   const handleToggleReaction = (postId, emoji) => {
@@ -1018,7 +1011,7 @@ export default function App() {
                       <div className="comments-section">
                         {post.comments.map((c, index) => (
                           <div key={c.id || index} className="comment-item">
-                            {typeof c === 'string' ? c : c.text}
+                            {typeof c === 'string' ? c : c.content || c.text}
                           </div>
                         ))}
                       </div>
@@ -1055,11 +1048,21 @@ export default function App() {
                 {(showAllReports ? myReports : myReports.slice(0, 3)).map((rep) => (
                   <div key={rep.id} className="profile-list-item">
                     <div>
-                      <strong>{rep.target}</strong>
-                      <div className="post-meta">{rep.reason} • {rep.date}</div>
+                      <strong>
+                        {rep.profile?.username ? `@${rep.profile.username}` : rep.target}
+                      </strong>
+                      <div className="post-meta">
+                        {categoryOptions.find((c) => c.id === rep.complaint_type)?.label ||
+                          rep.complaint_type ||
+                          rep.reason}{' '}
+                        •{' '}
+                        {rep.created_at
+                          ? new Date(rep.created_at).toLocaleDateString('he-IL')
+                          : rep.date}
+                      </div>
                     </div>
-                    <span className={`status-badge ${rep.status === 'אומת' ? 'verified' : 'pending'}`}>
-                      {rep.status}
+                    <span className="status-badge verified">
+                      {rep.source === 'extension' ? 'מהתוסף' : rep.status || 'נשלח'}
                     </span>
                   </div>
                 ))}
@@ -1078,29 +1081,46 @@ export default function App() {
             {/* כרטיסייה מתחת: פוסטים שפרסמתי */}
               <div className="preview-card" style={{ marginTop: '16px' }}>
                 <h3>פוסטים שפרסמתי</h3>
-                 <div className="feed-list">
-                  {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
-                    <div
-                      key={post.id}
-                      className="profile-list-item comment-card clickable-post"
-                      onClick={() => handleGoToCommunityPost(post.id)}
-                      role="button"
-                      tabIndex={0}
-                    >
-                      <div className="post-header" style={{ width: '100%' }}>
-                        <span className="template-badge">{post.template}</span>
-                        <span className="post-meta">{post.time || post.date}</span>
-                      </div>
-                      {(post.targetLink || post.target) && (
-                        <div className="post-meta">
-                          על הפרופיל: <strong>{post.targetLink || post.target}</strong>
+                  <div className="feed-list">
+                    {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
+                      <div
+                        key={post.id}
+                        className="profile-list-item comment-card clickable-post"
+                        onClick={() => handleGoToCommunityPost(post.id)}
+                        role="button"
+                        tabIndex={0}
+                      >
+                        <div className="post-header" style={{ width: '100%' }}>
+                          <span className="template-badge">
+                            {post.template_type === 'warning'
+                              ? 'אזהרה'
+                              : post.template_type === 'share'
+                              ? 'שיתוף'
+                              : post.template}
+                          </span>
+                          <span className="post-meta">
+                            {post.created_at
+                              ? new Date(post.created_at).toLocaleDateString('he-IL')
+                              : post.time || post.date}
+                          </span>
                         </div>
-                      )}
-                      <div className="post-body">{post.summary || post.body}</div>
-                      <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
-                    </div>
+                        {(post.profile?.username || post.targetLink || post.target) && (
+                          <div className="post-meta">
+                            על הפרופיל:{' '}
+                            <strong>
+                              {post.profile?.username
+                                ? `@${post.profile.username}`
+                                : post.targetLink || post.target}
+                            </strong>
+                          </div>
+                        )}
+                        <div className="post-body">
+                          {post.content?.summary || post.summary || post.body}
+                        </div>
+                       <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
+                   </div>
                   ))}
-                </div>
+               </div>
 
                 {myPosts.length > 3 && (
                   <button
