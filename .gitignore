@@ -13,3 +13,5 @@ __pycache__/
 /extention-files/model/
 /model 
 /lib
+dist/
+blockme-extension.zip

@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "pack-extension": "rm -f public/blockme-extension.zip && zip -rqX public/blockme-extension.zip extension-files -x '*.DS_Store'"
+    "pack-extension": "if [ -f public/blockme-extension.zip ]; then rm -f public/blockme-extension.zip; fi; zip -rqX public/blockme-extension.zip ../extention-files -x '*.DS_Store'"
   },
   "dependencies": {
     "@fontsource-variable/heebo": "^5.3.1",
