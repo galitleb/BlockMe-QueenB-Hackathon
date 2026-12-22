@@ -6,6 +6,7 @@ const REPORTS_STORAGE_KEY = "blockme_reports";
 const REPORTED_USERS_KEY = "blockme_reported_users";
 const PENDING_BLOCK_KEY = "blockme_pending_block";
 const SESSION_KEY = "blockme_session";
+const UNBLOCKED_USERS_KEY = "blockme_unblocked_users";
 const PLATFORM = "instagram";
 
 // מצב בדיקה: כל הודעה מהצד השני מוסתרת עם כפתור "דווח", גם בלי המודל.
@@ -150,10 +151,15 @@ function getDetection(text = "") {
 const autoBlockedUsers = new Set(); // כדי לא לחסום ולהקפיץ חלון פעמיים לאותו משתמש
 
 // חומרה 3: חוסמים אוטומטית ומציעים לחסום גם באינסטגרם
-function autoBlockUser(username) {
+async function autoBlockUser(username) {
   const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
   if (!clean || autoBlockedUsers.has(clean)) return;
   autoBlockedUsers.add(clean);
+
+  // She unblocked this user before, so respect her choice. The message itself stays hidden.
+  const stored = await chrome.storage.local.get(UNBLOCKED_USERS_KEY);
+  if ((stored[UNBLOCKED_USERS_KEY] || []).includes(clean)) return;
+
   addToBlocklist(clean).catch(() => {});
   showBlockPrompt(clean, "severe");
 }
@@ -181,7 +187,7 @@ function addWarningTag(element, username, text, detection) {
   tag.style.direction = "rtl";
 
   const label = document.createElement("span");
-  label.textContent = "⚠️ ייתכן שההודעה פוגענית";
+  label.textContent = "⚠️";
 
   const reportBtn = document.createElement("button");
   reportBtn.type = "button";
@@ -227,6 +233,10 @@ function addWarningTag(element, username, text, detection) {
 
 // כשהמשתמשת מתחברת או מתנתקת ב-popup, מנסים שוב
 chrome.storage.onChanged.addListener((changes, area) => {
+  // Keep every open Instagram tab up to date with the saved lists
+  if (area === "local" && changes[REPORTED_USERS_KEY]) reportedUsers = new Set(changes[REPORTED_USERS_KEY].newValue || []);
+  if (area === "local" && changes[STORAGE_KEY] && !setBlockedUsers(changes[STORAGE_KEY].newValue)) scheduleCheck();
+
   if (area === "local" && changes[SESSION_KEY]) {
     notLoggedIn = !changes[SESSION_KEY].newValue;
     detectionPausedUntil = 0;
@@ -261,6 +271,52 @@ async function loadReportedUsers() {
   }
 }
 
+// Messages hidden because their sender is blocked or reported: element -> { user, display }
+const hiddenByBlock = new WeakMap();
+
+function rememberHiddenByBlock(element, user) {
+  if (!element || hiddenByBlock.has(element)) return;
+  hiddenByBlock.set(element, { user, display: element.style.display });
+}
+
+// Brings back messages that were hidden because of a block, then checks them again right away,
+// so messages the model marked as harmful go back behind their own box before they are seen
+function restoreBlockedMessages(shouldRestore) {
+  let restored = 0;
+  document.querySelectorAll("[data-blockme-hidden]").forEach((element) => {
+    const info = hiddenByBlock.get(element);
+    if (!info || !shouldRestore(info.user)) return;
+    hiddenByBlock.delete(element);
+
+    const next = element.nextElementSibling;
+    if (next && (next.classList.contains("blockme-blocked-placeholder") || next.classList.contains("blockme-hide-again-btn"))) {
+      next.remove();
+    }
+    // She already chose "show anyway" for this message, so it is visible
+    if (element.getAttribute("data-blockme-revealed") === "true") return;
+
+    element.style.removeProperty("display");
+    if (info.display && info.display !== "none") element.style.display = info.display;
+    element.removeAttribute("data-blockme-hidden");
+    element.removeAttribute("data-blockme-revealed");
+    restored += 1;
+  });
+  if (!restored) return false;
+
+  removeConversationOverlay(); // text under the cover cannot be read; runCheck adds it back if needed
+  runCheck(false, false);
+  return true;
+}
+
+// Saves the new block list, and shows the messages of anyone who is no longer on it
+function setBlockedUsers(users) {
+  blockedUsers = (Array.isArray(users) ? users : [])
+    .map((u) => String(u).trim().replace(/^@+/, ""))
+    .filter(Boolean);
+  const stillBlocked = new Set(blockedUsers.map((u) => u.toLowerCase()));
+  return restoreBlockedMessages((user) => !stillBlocked.has(user));
+}
+
 // מסתיר הודעה לגמרי: בלי קופסה ובלי "הצג בכל זאת"
 function hideCompletely(element) {
   if (!element) return;
@@ -277,9 +333,12 @@ async function markUserReported(username) {
   const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
   if (!clean) return;
   reportedUsers.add(clean);
+  overlayDismissedFor = ""; // a new report hides the chat again
   await chrome.storage.local.set({ [REPORTED_USERS_KEY]: Array.from(reportedUsers) });
   document.querySelectorAll(".blockme-blocked-placeholder").forEach((p) => {
-    if (p.getAttribute("data-blockme-user") === clean) p.remove();
+    if (p.getAttribute("data-blockme-user") !== clean) return;
+    rememberHiddenByBlock(p.previousElementSibling, clean);
+    p.remove();
   });
 }
 
@@ -628,23 +687,31 @@ function isOutgoingMessage(el) {
   return centerRatio < 0.45;
 }
 
+// Matches only when the WHOLE text is a date or time, never a sentence that contains one
+const TIME_RE = "\\d{1,2}:\\d{2}(?:\\s?(?:am|pm))?";
+const AT_TIME_RE = `(?:\\s*(?:,|at|בשעה|ב-?)?\\s*${TIME_RE})?`;
+const MONTH_RE =
+  "(?:ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|" +
+  "(?:ינו|פבר|אפר|אוג|ספט|אוק|נוב|דצמ)['׳]|" +
+  "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|" +
+  "sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const DATE_ONLY_PATTERNS = [
+  TIME_RE,
+  `\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?${AT_TIME_RE}`,
+  `(?:היום|אתמול|שלשום|השבוע|שבוע שעבר|החודש|חודש שעבר|today|yesterday)${AT_TIME_RE}`,
+  `(?:יום\\s+)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[א-ו]['׳])${AT_TIME_RE}`,
+  `(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?${AT_TIME_RE}`,
+  `(?:\\d{1,2}\\s+ב?${MONTH_RE}|${MONTH_RE}\\s+\\d{1,2})(?:,?\\s+\\d{4})?${AT_TIME_RE}`,
+  "(?:פעיל(?:\\/ה|ה)?\\s+)?לפני\\s+(?:\\d+\\s*)?(?:שנייה|שניות|דקה|דקות|דק['׳]|שעה|שעתיים|שעות|שע['׳]|יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים)",
+  "(?:active\\s+)?\\d+\\s*(?:m|h|d|w|min|mins|minutes?|hours?|days?|weeks?)(?:\\s*ago)?",
+  "active (?:now|today|yesterday)",
+  "הודעה\\.\\.\\."
+].map((pattern) => new RegExp(`^${pattern}$`, "i"));
+
 function isDateOrTimeText(text = "") {
   const trimmed = text.trim();
-  const lower = trimmed.toLowerCase();
   if (!trimmed) return true;
-
-  if (/^\d{1,2}:\d{2}(\s?(am|pm))?$/i.test(trimmed)) return true;
-  if (/^\d{1,2}[./-]\d{1,2}([./-]\d{2,4})?(\s*,?\s*\d{1,2}:\d{2})?$/.test(trimmed)) return true;
-  if (/^(היום|אתמול|שלשום|השבוע|שבוע שעבר|החודש|חודש שעבר|הודעה\.\.\.)/i.test(trimmed)) return true;
-  if (/^(לפני\s+\S+|פעיל\/ה\s+לפני|active\s+\d+|today|yesterday|\d+\s*(m|h|d|w)\s*(ago)?)/i.test(lower)) return true;
-
-  const hasHebrewMonth =
-    /(ינו'|פבר'|מרץ|אפר'|מאי|יוני|יולי|אוג'|ספט'|אוק'|נוב'|דצמ'|ינואר|פברואר|אפריל|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/.test(trimmed);
-  const hasEnglishMonth =
-    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(lower);
-  if ((hasHebrewMonth || hasEnglishMonth) && trimmed.length <= 45) return true;
-
-  return false;
+  return DATE_ONLY_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 function isProfileHeaderOrCard(el, text = "") {
@@ -721,7 +788,8 @@ function extractConversationMessages() {
     }
 
     const rect = el.getBoundingClientRect();
-    if (rect.top < 170) continue;
+    // The top of the page holds the chat header. Real messages are inside the scrolling area.
+    if (rect.top < 170 && !findChatScrollArea(el)) continue;
     if (rect.left > window.innerWidth * 0.55) continue;
     if (isOutgoingMessage(el)) continue;
 
@@ -751,7 +819,7 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
   placeholder.setAttribute("data-blockme-user", String(reportData?.username || "").toLowerCase());
   placeholder.style.display = "flex";
   placeholder.style.alignItems = "center";
-  placeholder.style.justifyContent = "space-between";
+  placeholder.style.justifyContent = "center";
   placeholder.style.gap = "10px";
   placeholder.style.padding = "10px 12px";
   placeholder.style.margin = "6px 0";
@@ -772,13 +840,13 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
   textWrap.style.gap = "2px";
 
   const titleEl = document.createElement("span");
-  titleEl.innerText = titleText;
+  titleEl.innerText = "הודעה מוסתרת";
   titleEl.style.fontWeight = "700";
   titleEl.style.color = "#2d2b3a";
   titleEl.style.lineHeight = "1.35";
 
   const subEl = document.createElement("span");
-  subEl.innerText = subtitleText;
+  subEl.innerText = ""; // filled only after clicking "report"
   subEl.style.fontSize = "11px";
   subEl.style.fontWeight = "500";
   subEl.style.color = "#4b6587";
@@ -971,6 +1039,9 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       .filter(Boolean)
   );
 
+  // She clicked "show anyway" on the cover of this chat
+  const chatShownAnyway = overlayDismissedFor === window.location.pathname;
+
   let hiddenCount = 0;
   let maxSeverity = 0;
   const matchedDetailsMap = new Map();
@@ -992,13 +1063,16 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
     const detection = getDetection(text);
 
     // משתמש שדיווחנו עליו (ועדיין חסום): ההודעות שלו נעלמות לגמרי
-    if (isBlockedUser && reportedUsers.has(cleanUser)) {
+    const hideForBlock = isBlockedUser && !chatShownAnyway;
+    if (hideForBlock) rememberHiddenByBlock(element, cleanUser);
+
+    if (hideForBlock && reportedUsers.has(cleanUser)) {
       hideCompletely(element);
       hiddenCount += 1;
       return;
     }
 
-    if (isBlockedUser) {
+    if (hideForBlock) {
       const didHide = hideElementWithPlaceholder(
         element,
         `${userLabel} · המשתמש הזה חסום`,
@@ -1052,7 +1126,7 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       if (!matchedDetailsMap.has(labelHe)) matchedDetailsMap.set(labelHe, new Set());
       if (username) matchedDetailsMap.get(labelHe).add(username);
 
-      if (detection.severity >= 3 && hasKnownUser) autoBlockUser(cleanUser);
+      if (detection.severity >= 3 && hasKnownUser && !isBlockedUser) autoBlockUser(cleanUser);
       return;
     }
 
@@ -1318,6 +1392,7 @@ function createChatNotice(peer, path) {
     e.stopPropagation();
     overlayDismissedFor = path;
     removeConversationOverlay();
+    restoreBlockedMessages((user) => user === peer);
   });
 
   card.appendChild(title);
@@ -1500,9 +1575,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || !message.type) return;
 
   if (message.type === "BLOCKME_BLOCKED_UPDATED") {
-    blockedUsers = Array.isArray(message.blockedUsers)
-      ? message.blockedUsers.map((u) => String(u).trim().replace(/^@+/, "")).filter(Boolean)
-      : [];
+    setBlockedUsers(message.blockedUsers);
 
     dismissedSignature = "";
     lastAlertSignature = "";

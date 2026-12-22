@@ -261,6 +261,63 @@ export default function App() {
   );
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
+  const [showBlocked, setShowBlocked] = useState(false);
+  const [unblockingId, setUnblockingId] = useState(null);
+  const [blocklistError, setBlocklistError] = useState('');
+
+  const [showReports, setShowReports] = useState(false);
+  const [showPosts, setShowPosts] = useState(false);
+
+  // הופך כרטיס בפרופיל האישי לכפתור שפותח וסוגר רשימה (בלחיצה או במקלדת)
+  const cardButtonProps = (isOpen, onToggle) => ({
+    onClick: onToggle,
+    onKeyDown: (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onToggle();
+      }
+    },
+    role: 'button',
+    tabIndex: 0,
+    'aria-expanded': isOpen,
+  });
+
+  // פתיחת הדיווחים שלי. מרעננים מהשרת כדי לקבל גם דיווחים שנשלחו מהתוסף
+  const handleToggleReports = () => {
+    setShowReports(!showReports);
+    if (showReports) return;
+    getMyReports()
+      .then((reps) => Array.isArray(reps) && setMyReports(reps))
+      .catch(() => {});
+  };
+
+  // פתיחת רשימת החסומים. מרעננים מהשרת כדי לקבל גם חסימות שנעשו בתוסף
+  const handleToggleBlockedList = async () => {
+    const willOpen = !showBlocked;
+    setShowBlocked(willOpen);
+    setBlocklistError('');
+    if (!willOpen) return;
+
+    try {
+      const list = await getBlocklist();
+      if (Array.isArray(list)) setBlockedProfiles(list);
+    } catch (err) {
+      setBlocklistError(err.message || 'שגיאה בטעינת הפרופילים החסומים');
+    }
+  };
+
+  const handleUnblock = async (profileId) => {
+    setUnblockingId(profileId);
+    setBlocklistError('');
+    try {
+      await unblockUser(profileId);
+      setBlockedProfiles((prev) => prev.filter((b) => b.profile_id !== profileId));
+    } catch (err) {
+      setBlocklistError(err.message || 'שגיאה בביטול החסימה');
+    } finally {
+      setUnblockingId(null);
+    }
+  };
 
   const [categoryOptions, setCategoryOptions] = useState([
     { id: 'harassment', label: 'הטרדה' },
@@ -1027,23 +1084,59 @@ export default function App() {
           <div className="preview-card">
             <h2>הפרופיל האישי שלי</h2>
             <div className="stats-grid">
-              <div className="feature-card" >
+              <div className="feature-card" {...cardButtonProps(showReports, handleToggleReports)}>
                 <strong> דיווחים </strong>
                 <p>{myReports.length}</p>
               </div>
               
-              <div className="feature-card" >
+              <div className="feature-card" {...cardButtonProps(showPosts, () => setShowPosts(!showPosts))}>
                 <strong>פוסטים </strong>
                 <p>{myPosts.length}</p>
              </div>
 
-             <div className="feature-card">
+             <div className="feature-card" {...cardButtonProps(showBlocked, handleToggleBlockedList)}>
                 <strong> פרופילים חסומים</strong>
                 <p>{blockedProfiles.length}</p>
              </div>  
             </div> 
+
+            {/* רשימת הפרופילים החסומים: נפתחת בלחיצה על הכרטיס למעלה */}
+            {showBlocked && (
+              <div className="preview-card" style={{ marginTop: '16px' }}>
+                <h3>פרופילים חסומים</h3>
+                {blocklistError && (
+                  <p style={{ color: '#dc2626', marginBottom: '10px', fontSize: '0.9rem' }}>{blocklistError}</p>
+                )}
+                {blockedProfiles.length === 0 && !blocklistError && <p>אין פרופילים חסומים.</p>}
+                <div className="feed-list">
+                  {blockedProfiles.map((profile) => (
+                    <div key={profile.profile_id} className="profile-list-item">
+                      <div>
+                        <strong><bdi>@{profile.username}</bdi></strong>
+                        {profile.created_at && (
+                          <div className="post-meta">
+                            נחסם ב-{new Date(profile.created_at).toLocaleDateString('he-IL')}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="block-btn blocked"
+                        disabled={unblockingId === profile.profile_id}
+                        onClick={() => handleUnblock(profile.profile_id)}
+                      >
+                        {unblockingId === profile.profile_id ? 'מבטל...' : 'ביטול חסימה'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* הדיווחים שלי: נפתח בלחיצה על הכרטיס "דיווחים" */}
+            {showReports && (
             <div className="preview-card" style={{ marginTop: '16px' }}>
               <h3>הדיווחים שלי</h3>
+              {myReports.length === 0 && <p>עדיין לא שלחת דיווחים.</p>}
               <div className="feed-list">
                 {(showAllReports ? myReports : myReports.slice(0, 3)).map((rep) => (
                   <div key={rep.id} className="profile-list-item">
@@ -1062,7 +1155,7 @@ export default function App() {
                       </div>
                     </div>
                     <span className="status-badge verified">
-                      {rep.source === 'extension' ? 'מהתוסף' : rep.status || 'נשלח'}
+                      {rep.source === 'extension' ? 'תוסף' : rep.status || 'אפליקציה'}
                     </span>
                   </div>
                 ))}
@@ -1078,9 +1171,12 @@ export default function App() {
                 </button>
               )}
             </div>
-            {/* כרטיסייה מתחת: פוסטים שפרסמתי */}
+            )}
+            {/* פוסטים שפרסמתי: נפתח בלחיצה על הכרטיס "פוסטים" */}
+            {showPosts && (
               <div className="preview-card" style={{ marginTop: '16px' }}>
                 <h3>פוסטים שפרסמתי</h3>
+                {myPosts.length === 0 && <p>עדיין לא פרסמת פוסטים.</p>}
                   <div className="feed-list">
                     {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
                       <div
@@ -1132,6 +1228,7 @@ export default function App() {
                   </button>
                 )}
               </div>
+            )}
 
             </div>
           

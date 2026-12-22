@@ -2,10 +2,11 @@ const STORAGE_KEY = "blockme_blocked_users";
 // שם משתמש -> profile_id בשרת. צריך את ה-id כדי למחוק (DELETE /api/blocklist/:profileId)
 const BLOCKED_IDS_KEY = "blockme_blocked_ids";
 const PLATFORM = "instagram";
+const UNBLOCKED_USERS_KEY = "blockme_unblocked_users";
 
 const statusBadge = document.getElementById("status-badge");
 const pageStatus = document.getElementById("page-status");
-const scanBtn = document.getElementById("scan-btn");
+// const scanBtn = document.getElementById("scan-btn");
 const blockForm = document.getElementById("block-form");
 const usernameInput = document.getElementById("username-input");
 const blockedListEl = document.getElementById("blocked-list");
@@ -16,7 +17,7 @@ const emailInput = document.getElementById("email-input");
 const passwordInput = document.getElementById("password-input");
 const loginError = document.getElementById("login-error");
 const loginTitle = document.getElementById("login-title");
-const loginHint = document.getElementById("login-hint");
+// const loginHint = document.getElementById("login-hint");
 const loginSubmit = document.getElementById("login-submit");
 const toggleSignupBtn = document.getElementById("toggle-signup");
 const accountCard = document.getElementById("account-card");
@@ -64,11 +65,8 @@ function renderLoginState(loggedIn, email = "") {
 function setSignupMode(on) {
   isSignupMode = on;
   loginError.innerText = "";
-  loginTitle.innerText = on ? "הרשמה" : "התחברות";
-  loginHint.innerText = on
-    ? "יוצרים חשבון חדש. אותו חשבון יעבוד גם באפליקציית BlockMe."
-    : "התחברי עם אותו חשבון של אפליקציית BlockMe.";
-  loginSubmit.innerText = on ? "הרשמי" : "התחברי";
+  loginTitle.innerText = on ? "BLOCKME הרשמה" : "BLOCKME התחברות";
+  loginSubmit.innerText = on ? "הרשמה" : "התחברות";
   passwordInput.autocomplete = on ? "new-password" : "current-password";
   toggleSignupBtn.innerText = on ? "כבר יש לך חשבון? להתחברות" : "אין לך חשבון? להרשמה";
 }
@@ -109,6 +107,7 @@ loginForm.addEventListener("submit", async (e) => {
 logoutBtn.addEventListener("click", async () => {
   await sendToBackground({ type: "BLOCKME_LOGOUT" });
   renderLoginState(false);
+  renderBlockedList(await saveBlockedUsers([]));
 });
 
 // ---------- רשימת החסומים ----------
@@ -123,6 +122,14 @@ async function getStoredBlockedUsers() {
   } catch (_err) {
     return [];
   }
+}
+
+// Users she unblocked herself. content.js never blocks them automatically again.
+async function rememberUnblocked(usernames, unblocked) {
+  const data = await chrome.storage.local.get(UNBLOCKED_USERS_KEY);
+  const saved = new Set(data[UNBLOCKED_USERS_KEY] || []);
+  usernames.forEach((u) => (unblocked ? saved.add(u) : saved.delete(u)));
+  await chrome.storage.local.set({ [UNBLOCKED_USERS_KEY]: Array.from(saved) });
 }
 
 async function getStoredIds() {
@@ -147,23 +154,16 @@ async function saveBlockedUsers(users) {
 async function syncBlockedFromServer() {
   if (!isLoggedIn) return getStoredBlockedUsers();
 
-  const localUsers = await getStoredBlockedUsers();
-  let response = await callApi("/api/blocklist");
-  if (!response || !response.ok) return localUsers;
-
-  const serverUsers = response.data.filter((item) => item.platform === PLATFORM);
-  const serverNames = new Set(serverUsers.map((item) => item.username));
-  const missingOnServer = localUsers.filter((u) => !serverNames.has(u));
-
-  for (const username of missingOnServer) {
-    await callApi("/api/blocklist", "POST", { username, platform: PLATFORM });
-  }
-  if (missingOnServer.length) {
-    response = await callApi("/api/blocklist");
-    if (!response || !response.ok) return localUsers;
-  }
+  const response = await callApi("/api/blocklist");
+  if (!response || !response.ok) return getStoredBlockedUsers();
 
   const items = response.data.filter((item) => item.platform === PLATFORM);
+
+  // Was on the server last time and now is not: unblocked in the web app
+  const serverNames = new Set(items.map((item) => item.username));
+  const unblockedInApp = Object.keys(await getStoredIds()).filter((u) => !serverNames.has(u));
+  await rememberUnblocked(unblockedInApp, true);
+
   const ids = {};
   items.forEach((item) => {
     ids[item.username] = item.profile_id;
@@ -175,6 +175,7 @@ async function syncBlockedFromServer() {
 }
 
 async function addBlockedUser(username) {
+  await rememberUnblocked([username], false);
   const current = await getStoredBlockedUsers();
   const updated = await saveBlockedUsers([...current, username]);
   renderBlockedList(updated);
@@ -188,6 +189,7 @@ async function addBlockedUser(username) {
 
 async function removeBlockedUser(username) {
   const target = normalizeUsername(username);
+  await rememberUnblocked([target], true);
   const current = await getStoredBlockedUsers();
   const updated = await saveBlockedUsers(current.filter((u) => u !== target));
   renderBlockedList(updated);
@@ -280,18 +282,23 @@ async function refreshPageStatus(forceShow = false) {
 
   if (!response) {
     statusBadge.innerText = "לא פעיל כאן";
-    pageStatus.innerText = "פתחי הודעות באינסטגרם ורענני את הדף.";
+    pageStatus.innerText = "";
+    // pageStatus.innerText = "פתחי הודעות באינסטגרם ורענני את הדף.";
+    
     return;
   }
 
   if (!response.isSupported) {
     statusBadge.innerText = "רק בהודעות";
     pageStatus.innerText = "BlockMe פועל בתוך תיבת ההודעות של Instagram.";
+    
     return;
   }
 
   if (!isLoggedIn) {
-    pageStatus.innerText = "התחברי כדי שהמודל יבדוק את ההודעות.";
+    pageStatus.innerText = "";
+        // pageStatus.innerText = "התחברי כדי שהמודל יבדוק את ההודעות.";
+
   }
 
   if (response.isFlagged) {
@@ -318,9 +325,9 @@ blockForm.addEventListener("submit", async (e) => {
   usernameInput.focus();
 });
 
-scanBtn.addEventListener("click", async () => {
-  await refreshPageStatus(true);
-});
+// scanBtn.addEventListener("click", async () => {
+//   await refreshPageStatus(true);
+// });
 
 (async function initPopup() {
   const session = await sendToBackground({ type: "BLOCKME_GET_SESSION" });

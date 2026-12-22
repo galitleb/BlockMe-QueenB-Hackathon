@@ -16,6 +16,15 @@ const CONFIG = {
 
 const SESSION_KEY = "blockme_session";
 
+// Everything saved for the logged-in user. Deleted when she clicks "logout".
+const USER_DATA_KEYS = [
+  "blockme_blocked_users",
+  "blockme_blocked_ids",
+  "blockme_reported_users",
+  "blockme_reports",
+  "blockme_unblocked_users"
+];
+
 // Where messages are checked:
 // true  = the model server on this Mac (uvicorn service.app:app --port 8000)
 // false = the model inside the extension (offscreen.html)
@@ -197,7 +206,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "BLOCKME_LOGOUT") {
-    logout().then(() => sendResponse({ ok: true }));
+    logout()
+      .then(() => chrome.storage.local.remove(USER_DATA_KEYS))
+      .then(() => sendResponse({ ok: true }));
     return true;
   }
 

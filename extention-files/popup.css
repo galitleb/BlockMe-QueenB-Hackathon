@@ -47,8 +47,9 @@ body {
   color: #2d2b3a;
 }
 .hidden {
-  display: none;
+  display: none !important;
 }
+
 .status-text {
   margin: 0 0 8px;
   font-size: 12.5px;
@@ -151,4 +152,7 @@ body {
   font-weight: 700;
   cursor: pointer;
   padding: 0 4px;
+}
+
+.card:has(#page-status:empty) {display: none;
 }
