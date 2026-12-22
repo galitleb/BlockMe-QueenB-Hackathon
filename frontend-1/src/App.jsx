@@ -566,7 +566,11 @@ export default function App() {
                   <button
                     type="button"
                     className="clear-search-btn"
-                    onClick={() => supabase.auth.signOut()}
+                    onClick={() => {
+                      localStorage.removeItem('activeTab');
+                      setActiveTab('home');
+                      supabase.auth.signOut();
+                    }}
                   >
                     התנתקות
                   </button>
