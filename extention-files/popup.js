@@ -254,7 +254,9 @@ function renderBlockedList(users) {
     const li = document.createElement("li");
     li.className = "blocked-item";
 
-    const label = document.createElement("span");
+    const label = document.createElement("bdi");
+    label.className = "blocked-name";
+    label.dir = "ltr"; // keeps the @ before the name in the Hebrew layout
     label.innerText = `@${user}`;
 
     const removeBtn = document.createElement("button");

@@ -1,0 +1,339 @@
+/* BlockMe elements inside Instagram. Every rule starts with .blockme-ui, so it only
+   touches BlockMe's own elements. Same design tokens as the web app (src/App.css). */
+.blockme-ui.blockme-ui {
+  --bm-accent: #ea4c89;
+  --bm-accent-text: #cf2f6e;
+  --bm-canvas: #ffffff;
+  --bm-soft: #f3f3f6;
+  --bm-muted: #ecebf0;
+  --bm-pink: #fdedf3;
+  --bm-line: #dbdade;
+  --bm-ink: #0d0c22;
+  --bm-ink-soft: #524b63;
+  --bm-plum: #3a3546;
+  box-sizing: border-box;
+  color: var(--bm-ink);
+  direction: rtl;
+  font-family: 'BlockMe Mona', 'BlockMe Heebo', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-align: right;
+}
+.blockme-ui.blockme-ui * {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+/* Shared pieces */
+/* The doubled class outranks the "font-family: inherit" rule above */
+.blockme-ui.blockme-ui .blockme-wordmark {
+  color: var(--bm-ink);
+  position: relative;
+  top: 2px; /* the font's letters sit high in their line */
+  font-family: 'BlockMe Fastelar', serif;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.blockme-ui .blockme-btn {
+  min-height: 28px;
+  margin: 0;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.blockme-ui .blockme-btn-primary {
+  background: var(--bm-ink);
+  color: #ffffff;
+}
+.blockme-ui .blockme-btn-primary:hover {
+  background: var(--bm-plum);
+}
+.blockme-ui .blockme-btn-outline {
+  border-color: var(--bm-line);
+  background: var(--bm-canvas);
+  color: var(--bm-ink);
+}
+.blockme-ui .blockme-btn-outline:hover {
+  border-color: var(--bm-ink);
+}
+.blockme-ui .blockme-btn:disabled {
+  background: var(--bm-muted);
+  color: var(--bm-ink-soft);
+  cursor: default;
+}
+.blockme-ui button:focus-visible,
+.blockme-ui.blockme-hide-again-btn:focus-visible {
+  outline: 2px solid var(--bm-ink);
+  outline-offset: 2px;
+}
+
+/* Severity 1: small tag under a message that stays visible */
+.blockme-ui.blockme-warning-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 26px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--bm-line);
+  border-radius: 9999px;
+  background: var(--bm-canvas);
+  font-size: 12px;
+}
+.blockme-ui .blockme-link-btn {
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bm-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.blockme-ui .blockme-link-btn:disabled {
+  color: var(--bm-ink-soft);
+  text-decoration: none;
+  cursor: default;
+}
+
+/* The box that replaces a hidden message */
+.blockme-ui.blockme-blocked-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: fit-content;
+  max-width: 340px;
+  margin: 4px 0;
+  padding: 5px 12px 5px 5px;
+  border-radius: 16px;
+  background: var(--bm-soft);
+}
+.blockme-ui .blockme-placeholder-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.blockme-ui .blockme-placeholder-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.blockme-ui .blockme-placeholder-sub {
+  color: var(--bm-ink-soft);
+  font-size: 11px;
+}
+.blockme-ui .blockme-placeholder-sub:empty {
+  display: none;
+}
+.blockme-ui .blockme-placeholder-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+/* A row of black buttons in a chat is loud, so "report" is pale pink here */
+.blockme-ui .blockme-placeholder-actions .blockme-btn-primary:not(:disabled) {
+  background: #fbdbe7;
+  color: var(--bm-ink);
+}
+.blockme-ui .blockme-placeholder-actions .blockme-btn-primary:not(:disabled):hover {
+  background: #f9ccdd;
+}
+.blockme-ui.blockme-hide-again-btn {
+  display: inline-block;
+  width: fit-content;
+  min-height: 24px;
+  margin: 4px 0 0;
+  padding: 0 10px;
+  border: 1px solid var(--bm-line);
+  border-radius: 9999px;
+  background: var(--bm-canvas);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.blockme-ui.blockme-hide-again-btn:hover {
+  border-color: var(--bm-ink);
+}
+
+/* "Also block on Instagram?" A small card in the corner. It sits over the alert */
+.blockme-ui.blockme-prompt {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000000;
+  width: 272px;
+  max-width: calc(100vw - 32px);
+}
+.blockme-ui .blockme-prompt-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  max-height: 94vh;
+  padding: 14px;
+  overflow-y: auto;
+  border: 1px solid #e7e7e9;
+  border-radius: 16px;
+  background: var(--bm-canvas);
+  box-shadow: 0 4px 20px rgba(13, 12, 34, 0.1);
+}
+.blockme-ui .blockme-shield {
+  order: -1;
+  width: 26px;
+  height: 26px;
+}
+.blockme-ui .blockme-prompt-card .blockme-wordmark {
+  flex: 1;
+}
+.blockme-ui .blockme-shield-disc {
+  fill: var(--bm-pink);
+}
+.blockme-ui .blockme-shield-body {
+  fill: var(--bm-accent);
+  stroke: var(--bm-accent);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.blockme-ui .blockme-shield-check {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blockme-ui .blockme-prompt-title,
+.blockme-ui .blockme-prompt-text,
+.blockme-ui .blockme-prompt-question {
+  flex: 0 0 100%;
+}
+.blockme-ui .blockme-prompt-title {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.blockme-ui .blockme-prompt-text {
+  color: var(--bm-ink-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.blockme-ui .blockme-prompt-question {
+  margin: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.blockme-ui .blockme-prompt-card .blockme-btn {
+  min-height: 32px;
+}
+.blockme-ui .blockme-prompt-card .blockme-btn-primary {
+  flex: 1;
+}
+
+/* Alert in the corner of the screen */
+.blockme-ui.blockme-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 999999;
+  width: 248px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px 12px;
+  border: 1px solid #e7e7e9;
+  border-radius: 16px;
+  background: var(--bm-canvas);
+  box-shadow: 0 4px 20px rgba(13, 12, 34, 0.1);
+}
+.blockme-ui .blockme-banner-header,
+.blockme-ui .blockme-banner-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.blockme-ui .blockme-banner-header {
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.blockme-ui .blockme-banner-count {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--bm-pink);
+  color: var(--bm-accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.blockme-ui .blockme-close-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  margin-inline-end: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--bm-ink-soft);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.blockme-ui .blockme-close-btn:hover {
+  background: var(--bm-muted);
+}
+.blockme-ui .blockme-banner-message {
+  font-size: 13px;
+  font-weight: 500;
+}
+.blockme-ui .blockme-banner-items {
+  color: var(--bm-ink-soft);
+  font-size: 12px;
+}
+
+/* Covers a chat with someone she reported. content.js sets its position and size */
+.blockme-ui.blockme-notice {
+  position: fixed;
+  z-index: 999990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.blockme-ui .blockme-notice-card {
+  max-width: 300px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: var(--bm-pink);
+  text-align: center;
+  pointer-events: auto;
+}
+.blockme-ui .blockme-notice-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.blockme-ui .blockme-notice-text {
+  margin: 4px 0 12px;
+  color: var(--bm-ink-soft);
+  font-size: 13px;
+}
+.blockme-ui .blockme-notice-card .blockme-btn {
+  min-height: 32px;
+  padding: 0 16px;
+}

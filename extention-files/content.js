@@ -164,6 +164,27 @@ async function autoBlockUser(username) {
   showBlockPrompt(clean, "severe");
 }
 
+// The shield above the block prompt. Decorative. Inline SVG, because an <img> near
+// messages would confuse isProfileHeaderOrCard
+function createShieldIcon() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 80 80");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "blockme-shield");
+  [
+    ["M40 0a40 40 0 1 0 0 80 40 40 0 0 0 0-80Z", "blockme-shield-disc"],
+    ["M40 18 58 25V39C58 51 50 58 40 62 30 58 22 51 22 39V25Z", "blockme-shield-body"],
+    ["M32 40 38 46 49 34", "blockme-shield-check"]
+  ].forEach(([d, className]) => {
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", className);
+    svg.appendChild(path);
+  });
+  return svg;
+}
+
 // חומרה 1: ההודעה נשארת גלויה, ומתחתיה תגית אזהרה קטנה עם כפתור "דווח"
 function addWarningTag(element, username, text, detection) {
   if (!element) return;
@@ -171,34 +192,15 @@ function addWarningTag(element, username, text, detection) {
   if (next && next.classList.contains("blockme-warning-tag")) return;
 
   const tag = document.createElement("div");
-  tag.className = "blockme-warning-tag";
-  tag.style.display = "inline-flex";
-  tag.style.alignItems = "center";
-  tag.style.gap = "8px";
-  tag.style.marginTop = "4px";
-  tag.style.padding = "3px 10px";
-  tag.style.borderRadius = "999px";
-  tag.style.background = "#fff6db";
-  tag.style.border = "1px solid #f1d58a";
-  tag.style.color = "#7a5b00";
-  tag.style.fontSize = "11px";
-  tag.style.fontWeight = "600";
-  tag.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  tag.style.direction = "rtl";
+  tag.className = "blockme-ui blockme-warning-tag";
 
   const label = document.createElement("span");
   label.textContent = "⚠️";
 
   const reportBtn = document.createElement("button");
+  reportBtn.className = "blockme-link-btn";
   reportBtn.type = "button";
   reportBtn.textContent = "דווח";
-  reportBtn.style.border = "none";
-  reportBtn.style.background = "transparent";
-  reportBtn.style.color = "#6f55c7";
-  reportBtn.style.fontSize = "11px";
-  reportBtn.style.fontWeight = "700";
-  reportBtn.style.cursor = "pointer";
-  reportBtn.style.textDecoration = "underline";
   reportBtn.addEventListener("click", async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -349,52 +351,29 @@ function openInstagramBlock(username) {
   });
 }
 
-// חלון גדול באמצע המסך אחרי דיווח: "לחסום גם באינסטגרם?"
+// חלון קטן בפינת המסך אחרי דיווח: "לחסום גם באינסטגרם?"
 function showBlockPrompt(username, reason = "report") {
   const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
   if (!clean) return;
   document.getElementById("blockme-block-prompt")?.remove();
 
   const overlay = document.createElement("div");
+  overlay.className = "blockme-ui blockme-prompt";
   overlay.id = "blockme-block-prompt";
-  overlay.style.position = "fixed";
-  overlay.style.inset = "0";
-  overlay.style.zIndex = "1000000";
-  overlay.style.background = "rgba(45, 43, 58, 0.45)";
-  overlay.style.display = "flex";
-  overlay.style.alignItems = "center";
-  overlay.style.justifyContent = "center";
 
   const card = document.createElement("div");
-  card.style.width = "360px";
-  card.style.maxWidth = "90vw";
-  card.style.background = "linear-gradient(155deg, #ffffff 0%, #eaf6fc 100%)";
-  card.style.borderRadius = "20px";
-  card.style.padding = "24px 22px 18px";
-  card.style.boxShadow = "0 18px 50px rgba(45, 43, 58, 0.35)";
-  card.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  card.style.direction = "rtl";
-  card.style.textAlign = "center";
-  card.style.color = "#2d2b3a";
+  card.className = "blockme-prompt-card";
 
   const badge = document.createElement("div");
+  badge.className = "blockme-wordmark";
   badge.textContent = "BlockMe";
-  badge.style.display = "inline-block";
-  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
-  badge.style.color = "#ffffff";
-  badge.style.fontSize = "12px";
-  badge.style.fontWeight = "700";
-  badge.style.padding = "3px 10px";
-  badge.style.borderRadius = "999px";
-  badge.style.marginBottom = "12px";
 
   const title = document.createElement("div");
+  title.className = "blockme-prompt-title";
   title.textContent = reason === "severe" ? "זוהתה הודעה מסוכנת" : "הדיווח נשלח ✓";
-  title.style.fontSize = "20px";
-  title.style.fontWeight = "800";
-  title.style.marginBottom = "6px";
 
   const text = document.createElement("div");
+  text.className = "blockme-prompt-text";
   // שם המשתמש בתוך <bdi> כדי שהקו התחתון וה-@ לא יקפצו למקום אחר בעברית
   const nameEl = document.createElement("bdi");
   nameEl.textContent = `@${clean}`;
@@ -402,49 +381,22 @@ function showBlockPrompt(username, reason = "report") {
   text.appendChild(document.createTextNode(
     reason === "severe" ? " נחסם ב-BlockMe וההודעות שלו הוסתרו." : " דווח וההודעות שלו הוסתרו."
   ));
-  text.style.fontSize = "14px";
-  text.style.color = "#4b6587";
-  text.style.marginBottom = "16px";
 
   const question = document.createElement("div");
+  question.className = "blockme-prompt-question";
   question.textContent = "לחסום גם באינסטגרם?";
-  question.style.fontSize = "17px";
-  question.style.fontWeight = "700";
-  question.style.marginBottom = "16px";
 
   const yesBtn = document.createElement("button");
+  yesBtn.className = "blockme-btn blockme-btn-primary";
   yesBtn.type = "button";
   yesBtn.textContent = "כן, לחסימה באינסטגרם";
-  yesBtn.style.display = "block";
-  yesBtn.style.width = "100%";
-  yesBtn.style.padding = "12px";
-  yesBtn.style.marginBottom = "8px";
-  yesBtn.style.border = "none";
-  yesBtn.style.borderRadius = "999px";
-  yesBtn.style.background = "#9b74ec";
-  yesBtn.style.color = "#ffffff";
-  yesBtn.style.fontSize = "15px";
-  yesBtn.style.fontWeight = "700";
-  yesBtn.style.cursor = "pointer";
 
   const noBtn = document.createElement("button");
+  noBtn.className = "blockme-btn blockme-btn-outline";
   noBtn.type = "button";
   noBtn.textContent = "לא עכשיו";
-  noBtn.style.display = "block";
-  noBtn.style.width = "100%";
-  noBtn.style.padding = "10px";
-  noBtn.style.border = "1px solid #c9bdf7";
-  noBtn.style.borderRadius = "999px";
-  noBtn.style.background = "#ffffff";
-  noBtn.style.color = "#6f55c7";
-  noBtn.style.fontSize = "14px";
-  noBtn.style.fontWeight = "600";
-  noBtn.style.cursor = "pointer";
 
-  const close = () => {
-    overlay.remove();
-    scheduleCheck(); // עכשיו מסתירים את כל ההודעות בשיחה
-  };
+  const close = () => overlay.remove();
   yesBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -456,12 +408,9 @@ function showBlockPrompt(username, reason = "report") {
     e.stopPropagation();
     close();
   });
-  // לחיצה מחוץ לחלון סוגרת אותו
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) close();
-  });
 
   card.appendChild(badge);
+  card.appendChild(createShieldIcon());
   card.appendChild(title);
   card.appendChild(text);
   card.appendChild(question);
@@ -469,6 +418,7 @@ function showBlockPrompt(username, reason = "report") {
   card.appendChild(noBtn);
   overlay.appendChild(card);
   document.body.appendChild(overlay);
+  scheduleCheck(); // מסתירים מיד את כל ההודעות בשיחה, בלי לחכות לתשובה
 }
 
 async function saveReportEntry(reportPayload) {
@@ -815,64 +765,30 @@ function extractConversationMessages() {
 
 function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAnyway) {
   const placeholder = document.createElement("div");
-  placeholder.className = "blockme-blocked-placeholder";
+  placeholder.className = "blockme-ui blockme-blocked-placeholder";
   placeholder.setAttribute("data-blockme-user", String(reportData?.username || "").toLowerCase());
-  placeholder.style.display = "flex";
-  placeholder.style.alignItems = "center";
-  placeholder.style.justifyContent = "center";
-  placeholder.style.gap = "10px";
-  placeholder.style.padding = "10px 12px";
-  placeholder.style.margin = "6px 0";
-  placeholder.style.borderRadius = "14px";
-  placeholder.style.border = "1px solid #abd8ec";
-  placeholder.style.background = "linear-gradient(135deg, #eaf6fc 0%, #c6e8f7 100%)";
-  placeholder.style.boxShadow = "0 4px 14px rgba(105, 155, 198, 0.14)";
-  placeholder.style.color = "#2d2b3a";
-  placeholder.style.fontSize = "12px";
-  placeholder.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  placeholder.style.direction = "rtl";
-  placeholder.style.textAlign = "right";
-  placeholder.style.maxWidth = "380px";
 
   const textWrap = document.createElement("div");
-  textWrap.style.display = "flex";
-  textWrap.style.flexDirection = "column";
-  textWrap.style.gap = "2px";
+  textWrap.className = "blockme-placeholder-text";
 
   const titleEl = document.createElement("span");
+  titleEl.className = "blockme-placeholder-title";
   titleEl.innerText = "הודעה מוסתרת";
-  titleEl.style.fontWeight = "700";
-  titleEl.style.color = "#2d2b3a";
-  titleEl.style.lineHeight = "1.35";
 
   const subEl = document.createElement("span");
+  subEl.className = "blockme-placeholder-sub";
   subEl.innerText = ""; // filled only after clicking "report"
-  subEl.style.fontSize = "11px";
-  subEl.style.fontWeight = "500";
-  subEl.style.color = "#4b6587";
-  subEl.style.lineHeight = "1.3";
 
   textWrap.appendChild(titleEl);
   textWrap.appendChild(subEl);
 
   const actionsWrap = document.createElement("div");
-  actionsWrap.style.display = "flex";
-  actionsWrap.style.alignItems = "center";
-  actionsWrap.style.gap = "6px";
-  actionsWrap.style.flexShrink = "0";
+  actionsWrap.className = "blockme-placeholder-actions";
 
   const showBtn = document.createElement("button");
+  showBtn.className = "blockme-btn blockme-btn-outline";
   showBtn.type = "button";
   showBtn.innerText = "הצג בכל זאת";
-  showBtn.style.backgroundColor = "#ffffff";
-  showBtn.style.color = "#6f55c7";
-  showBtn.style.border = "1px solid #c9bdf7";
-  showBtn.style.borderRadius = "999px";
-  showBtn.style.padding = "5px 10px";
-  showBtn.style.fontSize = "11px";
-  showBtn.style.fontWeight = "600";
-  showBtn.style.cursor = "pointer";
-  showBtn.style.whiteSpace = "nowrap";
   showBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -880,25 +796,16 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
   });
 
   const reportBtn = document.createElement("button");
+  reportBtn.className = "blockme-btn blockme-btn-primary";
   reportBtn.type = "button";
   const alreadyReported = reportedKeys.has(getReportKey(reportData));
   if (alreadyReported) {
     reportBtn.disabled = true;
     reportBtn.innerText = "דווח ✓";
-    reportBtn.style.backgroundColor = "#34a878";
     subEl.innerText = "הדיווח נשלח ונשמר";
   } else {
     reportBtn.innerText = "דווח";
-    reportBtn.style.backgroundColor = "#9b74ec";
   }
-  reportBtn.style.color = "#ffffff";
-  reportBtn.style.border = "none";
-  reportBtn.style.borderRadius = "999px";
-  reportBtn.style.padding = "5px 10px";
-  reportBtn.style.fontSize = "11px";
-  reportBtn.style.fontWeight = "600";
-  reportBtn.style.cursor = alreadyReported ? "default" : "pointer";
-  reportBtn.style.whiteSpace = "nowrap";
 
   reportBtn.addEventListener("click", async (e) => {
     e.preventDefault();
@@ -907,7 +814,6 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
 
     reportBtn.disabled = true;
     reportBtn.innerText = "דווח ✓";
-    reportBtn.style.backgroundColor = "#34a878";
     subEl.innerText = "שולח דיווח...";
 
     const ok = await saveReportEntry({
@@ -921,12 +827,10 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
       // המשתמש נעלם מהשיחה, ומיד קופץ חלון שמציע לחסום גם באינסטגרם
       markUserReported(reportData.username);
       showBlockPrompt(reportData.username);
-      reportBtn.style.cursor = "default";
       subEl.innerText = "הדיווח נשלח ונשמר";
     } else {
       reportBtn.disabled = false;
       reportBtn.innerText = "דווח";
-      reportBtn.style.backgroundColor = "#9b74ec";
       subEl.innerText = notLoggedIn
         ? "צריך להתחבר בחלון של התוסף"
         : "השליחה נכשלה, נסי שוב";
@@ -945,21 +849,8 @@ function createBlockedPlaceholder(titleText, subtitleText, reportData, onShowAny
 function createHideAgainButton(onHideAgain) {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "blockme-hide-again-btn";
+  btn.className = "blockme-ui blockme-hide-again-btn";
   btn.innerText = "הסתר שוב";
-  btn.style.display = "inline-block";
-  btn.style.marginTop = "4px";
-  btn.style.backgroundColor = "#dff3fb";
-  btn.style.color = "#5b4b9e";
-  btn.style.border = "1px solid #bfe2f1";
-  btn.style.borderRadius = "999px";
-  btn.style.padding = "2px 8px";
-  btn.style.fontSize = "10.5px";
-  btn.style.fontWeight = "600";
-  btn.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  btn.style.lineHeight = "1.3";
-  btn.style.cursor = "pointer";
-  btn.style.whiteSpace = "nowrap";
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1207,71 +1098,32 @@ function showBlockMeBanner(labelsList) {
   }
 
   const banner = document.createElement("div");
+  banner.className = "blockme-ui blockme-banner";
   banner.id = "blockme-banner";
-  banner.style.position = "fixed";
-  banner.style.bottom = "20px";
-  banner.style.right = "20px";
-  banner.style.zIndex = "999999";
-  banner.style.maxWidth = "340px";
-  banner.style.background = "linear-gradient(155deg, #e7f5fc 0%, #b8e2f4 100%)";
-  banner.style.color = "#2d2b3a";
-  banner.style.border = "1.5px solid #a3d3e9";
-  banner.style.borderLeft = "5px solid #9b74ec";
-  banner.style.borderRadius = "16px";
-  banner.style.padding = "14px 16px";
-  banner.style.boxShadow = "0 10px 28px rgba(105, 155, 198, 0.22)";
-  banner.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  banner.style.direction = "rtl";
-  banner.style.textAlign = "right";
 
   const header = document.createElement("div");
-  header.style.display = "flex";
-  header.style.alignItems = "center";
-  header.style.justifyContent = "space-between";
-  header.style.gap = "10px";
-  header.style.marginBottom = "8px";
+  header.className = "blockme-banner-header";
 
   const titleWrap = document.createElement("div");
-  titleWrap.style.display = "flex";
-  titleWrap.style.alignItems = "center";
-  titleWrap.style.gap = "8px";
+  titleWrap.className = "blockme-banner-heading";
 
   const badge = document.createElement("span");
+  badge.className = "blockme-wordmark";
   badge.innerText = "BlockMe";
-  badge.style.background = "linear-gradient(135deg, #9b74ec, #7ea8f2)";
-  badge.style.color = "#ffffff";
-  badge.style.fontSize = "12px";
-  badge.style.fontWeight = "700";
-  badge.style.padding = "3px 9px";
-  badge.style.borderRadius = "999px";
 
   const alertTag = document.createElement("span");
+  alertTag.className = "blockme-banner-count";
   alertTag.setAttribute("data-blockme-alert-tag", "true");
   alertTag.innerText = `${labels.length} התאמות`;
-  alertTag.style.backgroundColor = "#bce3f4";
-  alertTag.style.color = "#2f4d6d";
-  alertTag.style.fontSize = "12px";
-  alertTag.style.fontWeight = "600";
-  alertTag.style.padding = "2px 8px";
-  alertTag.style.borderRadius = "999px";
 
   titleWrap.appendChild(badge);
   titleWrap.appendChild(alertTag);
 
   const closeBtn = document.createElement("button");
+  closeBtn.className = "blockme-close-btn";
   closeBtn.type = "button";
   closeBtn.innerText = "×";
   closeBtn.setAttribute("aria-label", "סגור התראה");
-  closeBtn.style.background = "#ffffff";
-  closeBtn.style.color = "#6f55c7";
-  closeBtn.style.border = "1px solid #c9bdf7";
-  closeBtn.style.borderRadius = "8px";
-  closeBtn.style.width = "26px";
-  closeBtn.style.height = "26px";
-  closeBtn.style.cursor = "pointer";
-  closeBtn.style.fontSize = "16px";
-  closeBtn.style.lineHeight = "1";
-  closeBtn.style.fontWeight = "700";
   closeBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1283,21 +1135,13 @@ function showBlockMeBanner(labelsList) {
   header.appendChild(closeBtn);
 
   const message = document.createElement("div");
+  message.className = "blockme-banner-message";
   message.innerText = "זוהה שיח פוגעני בהודעה והוסתר:";
-  message.style.fontSize = "13px";
-  message.style.fontWeight = "600";
-  message.style.color = "#2d2b3a";
-  message.style.marginBottom = "6px";
 
   const itemsText = document.createElement("div");
+  itemsText.className = "blockme-banner-items";
   itemsText.setAttribute("data-blockme-items-text", "true");
   itemsText.innerText = labels.join(", ");
-  itemsText.style.fontSize = "13px";
-  itemsText.style.color = "#4a4859";
-  itemsText.style.backgroundColor = "#f3fafe";
-  itemsText.style.border = "1px solid #bfe2f1";
-  itemsText.style.padding = "8px 10px";
-  itemsText.style.borderRadius = "10px";
 
   banner.appendChild(header);
   banner.appendChild(message);
@@ -1338,32 +1182,14 @@ function removeConversationOverlay() {
 
 function createChatNotice(peer, path) {
   const notice = document.createElement("div");
+  notice.className = "blockme-ui blockme-notice";
   notice.id = "blockme-chat-notice";
-  notice.style.position = "fixed";
-  notice.style.zIndex = "999990";
-  notice.style.display = "flex";
-  notice.style.flexDirection = "column";
-  notice.style.alignItems = "center";
-  notice.style.justifyContent = "center";
-  notice.style.gap = "10px";
-  notice.style.fontFamily = "system-ui, -apple-system, sans-serif";
-  notice.style.direction = "rtl";
-  notice.style.textAlign = "center";
-  notice.style.color = "#2d2b3a";
-  notice.style.pointerEvents = "none";
 
   const card = document.createElement("div");
-  card.style.background = "linear-gradient(155deg, #f6f2ff 0%, #dff3fb 100%)";
-  card.style.border = "1px solid #c9bdf7";
-  card.style.borderRadius = "18px";
-  card.style.padding = "18px 22px";
-  card.style.boxShadow = "0 8px 24px rgba(105, 155, 198, 0.2)";
-  card.style.pointerEvents = "auto";
+  card.className = "blockme-notice-card";
 
   const title = document.createElement("div");
-  title.style.fontSize = "16px";
-  title.style.fontWeight = "800";
-  title.style.marginBottom = "6px";
+  title.className = "blockme-notice-title";
   title.appendChild(document.createTextNode("ההודעות עם "));
   const nameEl = document.createElement("bdi");
   nameEl.textContent = `@${peer}`;
@@ -1371,22 +1197,13 @@ function createChatNotice(peer, path) {
   title.appendChild(document.createTextNode(" מוסתרות"));
 
   const sub = document.createElement("div");
+  sub.className = "blockme-notice-text";
   sub.textContent = "דיווחת על המשתמש הזה, אז BlockMe מסתיר את השיחה.";
-  sub.style.fontSize = "13px";
-  sub.style.color = "#4b6587";
-  sub.style.marginBottom = "12px";
 
   const showBtn = document.createElement("button");
+  showBtn.className = "blockme-btn blockme-btn-outline";
   showBtn.type = "button";
   showBtn.textContent = "הצג בכל זאת";
-  showBtn.style.padding = "7px 18px";
-  showBtn.style.border = "1px solid #c9bdf7";
-  showBtn.style.borderRadius = "999px";
-  showBtn.style.background = "#ffffff";
-  showBtn.style.color = "#6f55c7";
-  showBtn.style.fontSize = "13px";
-  showBtn.style.fontWeight = "600";
-  showBtn.style.cursor = "pointer";
   showBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();

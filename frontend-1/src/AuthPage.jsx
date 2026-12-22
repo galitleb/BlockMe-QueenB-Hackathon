@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from './supabaseClient';
+import { HeroArt } from './Art';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -38,19 +39,20 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="preview-card auth-card-compact">
-      <div style={{ textAlign: 'center', marginBottom: '18px' }}>
-        <h2><br />{isLogin ? 'התחברות' : 'יצירת חשבון חדש'}</h2>
-        <p className="card-subtitle" style={{ marginBottom: '16px' }}>
+    <div className="auth-page">
+      <div className="auth-panel">
+      <div className="auth-heading">
+        <h2>{isLogin ? 'התחברות' : 'יצירת חשבון חדש'}</h2>
+        <p className="card-subtitle">
           <strong> Block Me — המרחב הבטוח שלך ברשת 💜 </strong>
         </p>
       </div>
 
       {/* טאבים זהים לסרגל הניווט של האפליקציה */}
-      <div className="nav-bar auth-tabs-bar">
+      <div className="toggle-tabs">
         <button
           type="button"
-          className={`nav-btn ${isLogin ? 'active' : ''}`}
+          className={`toggle-tab ${isLogin ? 'active' : ''}`}
           onClick={() => {
             setIsLogin(true);
             setErrorMsg('');
@@ -61,7 +63,7 @@ export default function AuthPage() {
         </button>
         <button
           type="button"
-          className={`nav-btn ${!isLogin ? 'active' : ''}`}
+          className={`toggle-tab ${!isLogin ? 'active' : ''}`}
           onClick={() => {
             setIsLogin(false);
             setErrorMsg('');
@@ -108,6 +110,8 @@ export default function AuthPage() {
         </button>
         
       </form>
+      </div>
+      <div className="hero-media"><HeroArt /></div>
     </div>
   );
 }

@@ -7,9 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "pack-extension": "rm -f public/blockme-extension.zip && zip -rqX public/blockme-extension.zip extension-files -x '*.DS_Store'"
   },
   "dependencies": {
+    "@fontsource-variable/heebo": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

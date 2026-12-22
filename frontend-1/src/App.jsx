@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
 import AuthPage from './AuthPage';
+import { ReportArt, SearchArt, CommunityArt, ExtensionArt, Icon } from './Art';
 import {
   getComplaintTypes,
   getMyReports,
@@ -18,56 +19,50 @@ import {
   addPostComment,
 } from './api';
 
-// נתוני דמה ראשוניים למסך החיפוש)
-const INITIAL_REPORTED_PROFILES = [
-  {
-    id: 1,
-    username: 'david_k_99',
-    platform: 'Instagram',
-    profileLink: '[suspicious link removed]',
-    reportsCount: 5,
-    categoryCounts: {
-      'הטרדה': 2,
-      'איומים': 3,
-      'התחזות': 0,
-      'הונאה': 0,
-    },
-  },
-  {
-    id: 2,
-    username: 'noam.official_',
-    platform: 'TikTok',
-    profileLink: 'https://www.tiktok.com/@noam.official_',
-    reportsCount: 2,
-    categoryCounts: {
-      'הטרדה': 0,
-      'איומים': 0,
-      'התחזות': 1,
-      'הונאה': 1,
-    },
-  },
-  {
-    id: 3,
-    username: 'yossi_trades',
-    platform: 'Instagram',
-    profileLink: '[suspicious link removed]',
-    reportsCount: 7,
-    categoryCounts: {
-      'הטרדה': 0,
-      'איומים': 0,
-      'התחזות': 0,
-      'הונאה': 7,
-    },
-  },
-];
+// מחלץ שם משתמש נקי משם, מ-@שם או מקישור לפרופיל (גם קישור שיתוף עם ?igsh=...)
+const usernameFrom = (text) =>
+  text
+    .trim()
+    .replace(/[?#].*$/, '')
+    .replace(/\/+$/, '')
+    .split('/')
+    .pop()
+    .replace(/^@/, '')
+    .toLowerCase();
+
+const isSameProfile = (a, b) =>
+  usernameFrom(a.username) === usernameFrom(b.username) &&
+  (a.platform || 'instagram').toLowerCase() === (b.platform || 'instagram').toLowerCase();
 
 const INITIAL_COMMUNITY_POSTS = [];
+
+// קובץ התוסף להורדה (נוצר עם npm run pack-extension).
+// כשהתוסף יעלה ל-Chrome Web Store, מחליפים כאן לקישור של החנות
+const EXTENSION_URL = '/blockme-extension.zip';
+
+const NAV_ITEMS = [
+  { id: 'home', label: 'דף הבית' },
+  { id: 'report', label: 'דיווח' },
+  { id: 'search', label: 'חיפוש פרופיל' },
+  { id: 'community', label: 'פוסטים' },
+  { id: 'profile', label: 'פרופיל' },
+];
+
+// פוסטים מהשרת ופוסטים מקומיים מגיעים בשמות שדות שונים
+const getPostTemplate = (post) =>
+  post.template_type === 'warning'
+    ? 'אזהרה'
+    : post.template_type === 'share'
+    ? 'שיתוף'
+    : post.template;
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
 
-  const [reportedProfiles, setReportedProfiles] = useState(INITIAL_REPORTED_PROFILES);
+  const [reportedProfiles, setReportedProfiles] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [platform, setPlatform] = useState('Instagram');
   const [profileLink, setProfileLink] = useState('');
   const [selectedCategories, setSelectedCategories] = useState(['harassment']);
@@ -80,7 +75,10 @@ export default function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState('');
   const [lastReportedData, setLastReportedData] = useState(null);
-  const [isAutoPostPublished, setIsAutoPostPublished] = useState(false); 
+  const [isAutoPostPublished, setIsAutoPostPublished] = useState(false);
+  const [isAutoPosting, setIsAutoPosting] = useState(false);
+  // דיווחים שכבר נשמרו בשליחה הנוכחית, כדי שניסיון חוזר לא ייצור כפילויות
+  const sentReports = useRef({ username: '', idsByType: {}, evidenceSent: false });
   const [searchInput, setSearchInput] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
   const [highlightedPostId, setHighlightedPostId] = useState(null);
@@ -141,32 +139,36 @@ export default function App() {
   const handleSearchSubmit = async (e) => {
       e.preventDefault();
       const query = searchInput.trim();
-      setActiveSearch(query);
-      if (query.length < 2) return;
+      const username = usernameFrom(query);
+      if (username.length < 2) return;
 
-      setApiError('');
+      setActiveSearch(query);
+      setReportedProfiles([]);
+      setSearchError('');
+      setIsSearching(true);
       try {
-        const results = await searchProfiles(query, 'instagram');
-        const formatted = (results || []).map((p) => ({
-          id: p.id,
-          username: p.username,
-          platform: p.platform,
-          profileLink: `https://www.instagram.com/${p.username}`,
-          reportsCount: p.reports_count ?? 0,
-          complaintTypes: p.complaint_types || [],
-        }));
-        setReportedProfiles(formatted);
+        const results = await searchProfiles(username, 'instagram');
+        setReportedProfiles(
+          (results || []).map((p) => ({
+            id: p.id,
+            username: p.username,
+            platform: p.platform,
+            reportsCount: p.reports_count ?? 0,
+            complaintTypes: p.complaint_types || [],
+          }))
+        );
       } catch (err) {
-        setApiError(err.message || 'שגיאה בחיפוש פרופיל');
+        setSearchError(err.message || 'שגיאה בחיפוש פרופיל');
+      } finally {
+        setIsSearching(false);
       }
     };
 
   const handleToggleBlock = async (profile) => {
-    const rawUsername = profile.username.replace(/^@/, '').toLowerCase();
-    const existing = blockedProfiles.find(
-      (b) => b.username.replace(/^@/, '').toLowerCase() === rawUsername
-    );
+    const rawUsername = usernameFrom(profile.username);
+    const existing = blockedProfiles.find((b) => isSameProfile(b, profile));
 
+    setSearchError('');
     try {
       if (existing) {
         const targetId = existing.profile_id || existing.id;
@@ -184,7 +186,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      setApiError(err.message || 'שגיאה בעדכון החסימה');
+      setSearchError(err.message || 'שגיאה בעדכון החסימה');
     }
   };
   
@@ -195,34 +197,40 @@ export default function App() {
     setIsSubmitting(true);
     setApiError('');
 
-    const extractedName =
-      profileLink.replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '') ||
-      profileLink.trim();
-
-    const complaintType = selectedCategories[0] || 'other';
-    const fullDescription =
-      complaintType === 'other' && otherCategory.trim()
-        ? `${otherCategory.trim()}${description.trim() ? ' - ' + description.trim() : ''}`
-        : description.trim();
+    const username = usernameFrom(profileLink);
+    // השרת שומר סוג תלונה אחד בכל דיווח, לכן נשלח דיווח נפרד לכל סוג שנבחר
+    const complaintTypes = selectedCategories.length > 0 ? selectedCategories : ['other'];
+    if (sentReports.current.username !== username) {
+      sentReports.current = { username, idsByType: {}, evidenceSent: false };
+    }
+    const sent = sentReports.current;
 
     try {
-      const created = await createReport({
-        username: extractedName,
-        platform: platform.toLowerCase(),
-        profileUrl: profileLink.trim(),
-        complaintType,
-        description: fullDescription,
-        isAnonymous,
-      });
-
-      if (screenshotFile && created?.id) {
-        await uploadReportEvidence(created.id, screenshotFile);
+      for (const complaintType of complaintTypes) {
+        if (sent.idsByType[complaintType]) continue;
+        const created = await createReport({
+          username,
+          platform: platform.toLowerCase(),
+          profileUrl: profileLink.trim(),
+          complaintType,
+          description:
+            complaintType === 'other'
+              ? [otherCategory.trim(), description.trim()].filter(Boolean).join(' - ')
+              : description.trim(),
+          isAnonymous,
+        });
+        sent.idsByType[complaintType] = created.id;
       }
 
+      if (screenshotFile && !sent.evidenceSent) {
+        await uploadReportEvidence(sent.idsByType[complaintTypes[0]], screenshotFile);
+        sent.evidenceSent = true;
+      }
+
+      sentReports.current = { username: '', idsByType: {}, evidenceSent: false };
       setLastReportedData({
-        platform: platform.toLowerCase(),
-        profileLink: profileLink.trim(),
-        categories: selectedCategories.map(
+        username,
+        categories: complaintTypes.map(
           (id) => categoryOptions.find((opt) => opt.id === id)?.label || id
         ),
       });
@@ -281,6 +289,11 @@ export default function App() {
     tabIndex: 0,
     'aria-expanded': isOpen,
   });
+
+  const openTab = (tab) => {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
 
   // פתיחת הדיווחים שלי. מרעננים מהשרת כדי לקבל גם דיווחים שנשלחו מהתוסף
   const handleToggleReports = () => {
@@ -354,6 +367,8 @@ export default function App() {
     setOtherCategory('');
     setDescription('');
     setScreenshotName('');
+    setScreenshotFile(null);
+    setApiError('');
     setIsSubmitted(false);
   };
   // פרסום פוסט בקהילה לפי תבנית
@@ -366,9 +381,7 @@ export default function App() {
 
       const templateType =
         postTemplate === 'שיתוף' || postTemplate === 'share' ? 'share' : 'warning';
-      const profileUsername = postTargetLink.trim()
-        ? postTargetLink.trim().replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '')
-        : undefined;
+      const profileUsername = postTargetLink.trim() ? usernameFrom(postTargetLink) : undefined;
 
       try {
         const created = await createPost({
@@ -493,30 +506,31 @@ export default function App() {
   const normalizeText = (text) => text.toLowerCase().replace(/[@._\s]/g, '');
 
   // פרסום פוסט תבניתי אוטומטי לקהילה מיד אחרי דיווח
-  const handleAutoPublishFromReport = () => {
-    if (!lastReportedData || isAutoPostPublished) return;
+  const handleAutoPublishFromReport = async () => {
+    if (!lastReportedData || isAutoPostPublished || isAutoPosting) return;
 
     const categoriesText =
       lastReportedData.categories?.length > 0
         ? lastReportedData.categories.join(', ')
         : 'התנהגות פוגענית';
 
-    const autoPost = {
-      id: Date.now(),
-      isMine: true,
-      template: 'אזהרה',
-      author: 'משתמשת אנונימית',
-      time: 'עכשיו',
-      platform: lastReportedData.platform || 'Instagram',
-      targetLink: lastReportedData.profileLink || '',
-      summary: `היי, דיווחתי הרגע על הפרופיל הזה בעקבות ${categoriesText}. ממליצה לכולן לשים לב ולחסום אותו אצלכן 🛡️`,
-      comments: [],
-      reactions: { '❤️': 0, '🫂': 0, '🛡️': 0, '💪': 0 },
-    };
-
-    setPosts((prev) => [autoPost, ...prev]);
-     setIsAutoPostPublished(true);
-      };
+    setIsAutoPosting(true);
+    setApiError('');
+    try {
+      const created = await createPost({
+        templateType: 'warning',
+        summary: `היי, דיווחתי הרגע על הפרופיל הזה בעקבות ${categoriesText}. ממליצה לכולן לשים לב ולחסום אותו אצלכן 🛡️`,
+        profileUsername: lastReportedData.username,
+        isAnonymous: true,
+      });
+      setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+      setIsAutoPostPublished(true);
+    } catch (err) {
+      setApiError(err.message || 'שגיאה בפרסום הפוסט');
+    } finally {
+      setIsAutoPosting(false);
+    }
+  };
 
       // מעבר מפוסט בפרופיל לפוסט בקהילה
     const handleGoToCommunityPost = (postId) => {
@@ -540,24 +554,47 @@ export default function App() {
           <div dir="rtl" className={`app-wrapper ${isDarkMode ? 'dark' : ''}`}>
             {/* סרגל עליון */}
             <header className="top-header">
-              <h1 className="logo-title">BlockMe</h1>
+              <div className="header-inner">
+                <h1 className="logo-title" dir="ltr">BlockMe</h1>
 
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 {session && (
+                  <nav className="nav-bar">
+                    {NAV_ITEMS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                        aria-current={activeTab === item.id ? 'page' : undefined}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          window.scrollTo(0, 0);
+                        }}
+                      >
+                        <Icon name={item.id} />
+                        {item.label}
+                      </button>
+                    ))}
+                  </nav>
+                )}
+
+                <div className="header-actions">
+                  {session && (
+                    <button
+                      type="button"
+                      className="signout-btn"
+                      onClick={() => supabase.auth.signOut()}
+                    >
+                      התנתקות
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="clear-search-btn"
-                    onClick={() => supabase.auth.signOut()}
+                    className="theme-btn"
+                    onClick={() => setIsDarkMode(!isDarkMode)}
                   >
-                    התנתקות
+                    {isDarkMode ? 'מצב בהיר' : 'מצב כהה'}
                   </button>
-                )}
-                <button
-                  className="theme-btn"
-                  onClick={() => setIsDarkMode(!isDarkMode)}
-                >
-                  {isDarkMode ? 'מצב בהיר' : 'מצב כהה'}
-                </button>
+                </div>
               </div>
             </header>
 
@@ -567,116 +604,91 @@ export default function App() {
          </main>
       ) : (
          <>
-             
-      {/* סרגל כלים */}
-      <nav className="nav-bar">
-        <button
-          className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-          onClick={() => setActiveTab('home')}
-        >
-          דף הבית
-        </button>
-
-        <button
-          className={`nav-btn ${activeTab === 'report' ? 'active' : ''}`}
-          onClick={() => setActiveTab('report')}
-        >
-          דיווח ידני
-        </button>
-
-        <button
-          className={`nav-btn ${activeTab === 'search' ? 'active' : ''}`}
-          onClick={() => setActiveTab('search')}
-        >
-          חיפוש פרופיל
-        </button>
-
-        <button
-          className={`nav-btn ${activeTab === 'community' ? 'active' : ''}`}
-          onClick={() => setActiveTab('community')}
-        >
-          קהילה
-        </button>
-
-        <button
-          className={`nav-btn ${activeTab === 'profile' ? 'active' : ''}`}
-          onClick={() => setActiveTab('profile')}
-        >
-          פרופיל אישי
-        </button>
-      </nav>
-
       {/* האזור המרכזי */}
       <main className="main-container">
         {activeTab === 'home' && (
-          <div className="preview-card" style={{ textAlign: 'center' }}>
-            <h1> Block Me </h1>
-            <h2> המרחב הבטוח שלך ברשת🫂</h2>
-            <p>
-              Block Me הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.
-            </p>
-            <div className="home-grid">
-              <div className="feature-card" onClick={() => setActiveTab('report')}>
-                <strong> דיווח בראש שקט</strong>
-                <p>אפשרות לדווח על משתמשים פוגעניים באופן אנונימי או מזוהה.</p>
-              </div>
-              
-              <div className="feature-card" onClick={() => setActiveTab('search')}>
-                <strong> חיפוש פרופילים </strong>
-                <p>מנוע חיפוש מהיר לבדיקה אם פרופיל כבר דווח במערכת.</p>
-             </div>
+          <div className="home-page">
+            <section className="hero">
+              <h1>המרחב <span className="accent-word">הבטוח</span> שלך ברשת</h1>
+            </section>
 
-             <div className="feature-card" onClick={() => setActiveTab('community')}>
-                <strong> קהילה שמבינה אותך </strong>
-                <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות</p>
-             </div>
-              
-             <div className="feature-card">
-               <strong>  ליווי בטוח בגלישה</strong>
-               <p>
-                 תוסף כרום שמזהה שיחות פוגעניות, מקפיץ התראות ומסתיר משתמשים שבחרת לחסום.
-               </p>
-             </div>
-           </div>  
-           <br /><h3>  קול אחד קטן שומר על קהילה שלמה. <br />תודה שאת עוזרת להפוך את הרשת למקום נעים יותר</h3>
-           <div style={{ fontSize: '2.2rem', marginBottom: '8px' }}>💜</div>
+            <div className="home-grid">
+              <div className="feature-card tone-pink" {...cardButtonProps(undefined, () => openTab('report'))}>
+                <div className="feature-copy">
+                  <strong>דיווח בראש שקט</strong>
+                  <p>אפשרות לדווח על משתמשים פוגעניים באופן אנונימי או מזוהה.</p>
+                  <span className="feature-go"><Icon name="go" /></span>
+                </div>
+                <div className="feature-art"><ReportArt /></div>
+              </div>
+
+              <div className="feature-card tone-sun" {...cardButtonProps(undefined, () => openTab('search'))}>
+                <div className="feature-copy">
+                  <strong>חיפוש פרופילים</strong>
+                  <p>מנוע חיפוש מהיר לבדיקה אם פרופיל כבר דווח במערכת.</p>
+                  <span className="feature-go"><Icon name="go" /></span>
+                </div>
+                <div className="feature-art"><SearchArt /></div>
+              </div>
+
+              <div className="feature-card tone-mint" {...cardButtonProps(undefined, () => openTab('community'))}>
+                <div className="feature-copy">
+                  <strong>קהילה שמבינה אותך</strong>
+                  <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות</p>
+                  <span className="feature-go"><Icon name="go" /></span>
+                </div>
+                <div className="feature-art"><CommunityArt /></div>
+              </div>
+
+              <a className="feature-card tone-lilac" href={EXTENSION_URL} download>
+                <div className="feature-copy">
+                  <strong>ליווי בטוח בגלישה</strong>
+                  <p>
+                    תוסף כרום שמזהה שיחות פוגעניות, מקפיץ התראות ומסתיר משתמשים שבחרת לחסום.
+                  </p>
+                  <span className="feature-go"><Icon name="download" /></span>
+                </div>
+                <div className="feature-art"><ExtensionArt /></div>
+              </a>
+            </div>
+
+            <section className="closing-band">
+              <p>Block Me הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.</p>
+            </section>
           </div>
         )}
 
         {activeTab === 'report' && (
-          <div className="preview-card">
+          <div className="page split-page">
+            <div className="page-intro">
             <h2>דיווח ידני על משתמש פוגעני</h2>
             <p className="card-subtitle">
               הדביקי את הקישור לפרופיל ומלאי את פרטי המקרה. הדיווח נשמר במאגר המוגן ומסייע להזהיר משתמשות אחרות.
             </p>
+            <div className="shot intro-shot"><ReportArt /></div>
+            </div>
 
             {isSubmitted ? (
-              <div className="success-box" style={{ textAlign: 'center', padding: '24px 18px' }}>
-                <div style={{ fontSize: '2.2rem', marginBottom: '8px' }}>💜</div>
-                <h3 style={{ margin: '0 0 8px 0' , fontSize: '1.40rem'}}>תודה על הדיווח!</h3>
-                <p style={{ margin: '0 0 12px 0', fontSize: '1.10rem', fontWeight: '600', color: '#6d28d9'  }}>
+              <div className="success-box">
+                <div className="success-heart">💜</div>
+                <h3>תודה על הדיווח!</h3>
+                <p className="success-lede">
                   עזרת לעוד מישהי להישמר ולהרגיש בטוחה יותר ברשת.
                 </p>
 
-                <p style={{ fontSize: '0.9rem', opacity: 0.85, marginBottom: '16px' }}>
+                <p className="success-details">
                   דיווחת על הפרופיל ({platform}):
                   <br />
-                  <span
-                    dir="ltr"
-                    style={{
-                      display: 'inline-block',
-                      margin: '6px 0',
-                      fontWeight: '600',
-                      wordBreak: 'break-all',
-                    }}
-                  >
+                  <span dir="ltr" className="success-link">
                     {profileLink}
                   </span>
                   <br />
                   קטגוריות:{' '}
                   <strong>
-                    {selectedCategories
-                      .map((c) => (c === 'אחר' && otherCategory ? `אחר (${otherCategory})` : c))
+                    {(lastReportedData?.categories || [])
+                      .map((label) =>
+                        label === 'אחר' && otherCategory.trim() ? `אחר (${otherCategory.trim()})` : label
+                      )
                       .join(', ')}
                   </strong>
                   {' '}| מצב: {isAnonymous ? 'אנונימי (זהותך מוסתרת)' : 'מזוהה'}.
@@ -684,16 +696,18 @@ export default function App() {
 
                 <div className="auto-post-box">
                   <p className="auto-post-question">
-                    <strong><br /> תרצי להעלות פוסט אנונימי לקהילה על הדיווח כדי להזהיר אחרות?</strong>
+                    <strong> תרצי להעלות פוסט אנונימי לקהילה על הדיווח כדי להזהיר אחרות?</strong>
                   </p>
 
+                  {apiError && <p className="error-text">{apiError}</p>}
                   {!isAutoPostPublished ? (
                     <button
                       type="button"
                       className="submit-btn"
                       onClick={handleAutoPublishFromReport}
+                      disabled={isAutoPosting}
                     >
-                      פרסם פוסט אוטומטי בקהילה
+                      {isAutoPosting ? 'מפרסם...' : 'פרסם פוסט אוטומטי בקהילה'}
                     </button>
                   ) : (
                     <div className="auto-post-done">
@@ -709,8 +723,7 @@ export default function App() {
                   )}
                 </div>
 
-                <br />
-                <button className="secondary-btn" onClick={handleResetReport}>
+                <button type="button" className="secondary-btn" onClick={handleResetReport}>
                    שליחת דיווח נוסף
                 </button>
               </div>
@@ -748,6 +761,7 @@ export default function App() {
                           key={cat.id}
                           type="button"
                           className={`tag-chip ${selectedCategories.includes(cat.id) ? 'selected' : ''}`}
+                          aria-pressed={selectedCategories.includes(cat.id)}
                           onClick={() => toggleCategory(cat.id)}
                         >
                           {cat.label}
@@ -758,7 +772,6 @@ export default function App() {
                     <input
                       type="text"
                       className="form-input"
-                      style={{ marginTop: '8px' }}
                       placeholder="פרטי את סוג התלונה..."
                       value={otherCategory}
                       onChange={(e) => setOtherCategory(e.target.value)}
@@ -809,7 +822,7 @@ export default function App() {
                     {isAnonymous ? 'מופעל' : 'כבוי'}
                   </button>
                 </div>
-                {apiError && <p style={{ color: '#dc2626', marginBottom: '10px', fontSize: '0.9rem' }}>{apiError}</p>}
+                {apiError && <p className="error-text">{apiError}</p>}
                 <button type="submit" className="submit-btn" disabled={isSubmitting}>
                   {isSubmitting ? 'שולח... (השרת מתעורר, עד דקה)' : 'שליחת דיווח'}
                 </button>
@@ -820,7 +833,7 @@ export default function App() {
         )}
 
         {activeTab === 'search' && (
-          <div className="preview-card">
+          <div className="page">
             <h2>חיפוש פרופיל במאגר</h2>
             <p className="card-subtitle">
               בדקי אם התקבלו דיווחים קודמים לפני שאת מתקשרת עם פרופיל חדש.
@@ -840,73 +853,65 @@ export default function App() {
                   }
                 }}
               />
-              <button type="submit" className="search-btn">
+              <button type="submit" className="search-btn" disabled={isSearching}>
                 חיפוש
               </button>
             </form>
 
-            {/* כותרת דינמית: תוצאות חיפוש או הצעות פרופילים מדווחים */}
-            <div className="search-results-header">
-              <h3>
-                {activeSearch
-                  ? `תוצאות עבור "${activeSearch}"`
-                  : '🔥 פרופילים שדווחו הרבה לאחרונה'}
-              </h3>
-              {activeSearch && (
+            {/* תוצאות החיפוש */}
+            {activeSearch && (
+              <div className="search-results-header">
+                <h3>{`תוצאות עבור "${activeSearch}"`}</h3>
                 <button
                   type="button"
                   className="clear-search-btn"
                   onClick={() => {
                     setSearchInput('');
                     setActiveSearch('');
+                    setSearchError('');
                   }}
                 >
                   נקה חיפוש
                 </button>
-              )}
-            </div>
+              </div>
+            )}
+            {activeSearch && searchError && <p className="error-text search-error">{searchError}</p>}
 
-            <div className="feed-list">
+            <div className="results-grid">
               {(() => {
-                const listToShow = activeSearch
-                  ? reportedProfiles.filter(
-                      (p) =>
-                        p.username.toLowerCase().includes(activeSearch.toLowerCase()) ||
-                        p.profileLink.toLowerCase().includes(activeSearch.toLowerCase())
-                    )
-                  : [...reportedProfiles]
-                      .sort((a, b) => b.reportsCount - a.reportsCount)
-                      .slice(0, 4);
+                if (!activeSearch) return null;
+                if (isSearching) return <div className="empty-note">טוען...</div>;
 
-                if (listToShow.length === 0) {
+                if (reportedProfiles.length === 0) {
+                  // בשגיאה לא מציגים "לא נמצאו דיווחים", כי לא באמת בדקנו
+                  if (searchError) return null;
                   return (
-                    <div className="profile-list-item">
+                    <div className="empty-note">
                       לא נמצאו דיווחים על הפרופיל הזה במאגר.
                     </div>
                   );
                 }
 
-                return listToShow.map((profile) => {
+                return reportedProfiles.map((profile) => {
                   const cleanHandle = profile.username.startsWith('@')
                     ? profile.username
                     : `@${profile.username}`;
 
-                  const isBlocked = blockedProfiles.some(
-                    (b) => b.username.toLowerCase() === cleanHandle.toLowerCase()
-                  );
+                  const isBlocked = blockedProfiles.some((b) => isSameProfile(b, profile));
 
                   return (
-                    <div key={profile.id} className="profile-list-item search-result-card">
-                      <div>
-                        <strong>{cleanHandle}</strong>
+                    <div key={profile.id} className="search-result-card">
+                      <span className="avatar-disc"><Icon name="profile" /></span>
+                      <div className="result-info">
+                        <strong><bdi dir="ltr">{cleanHandle}</bdi></strong>
                         <div className="post-meta">
-                          {profile.platform} • {profile.reportsCount} דיווחים
+                          <bdi>{profile.platform}</bdi> • <bdi>{profile.reportsCount} דיווחים</bdi>
                         </div>
-                        {profile.categoryCounts && (
+                        {profile.complaintTypes.length > 0 && (
                           <div className="search-categories-row">
-                            {Object.entries(profile.categoryCounts).map(([cat, count]) => (
-                              <span key={cat} className="template-badge">
-                                {cat}: {count}
+                            {profile.complaintTypes.map((type) => (
+                              <span key={type} className="count-chip has-reports">
+                                {categoryOptions.find((c) => c.id === type)?.label || type}
                               </span>
                             ))}
                           </div>
@@ -928,12 +933,13 @@ export default function App() {
           </div>
         )}
         {activeTab === 'community' && (
-          <div className="preview-card">
+          <div className="page">
             <h2>פיד קהילה ותמיכה</h2>
             <p className="card-subtitle">
               מרחב בטוח לשיתוף חוויות, אזהרות ותמיכה הדדית.
             </p>
 
+            <div className="community-layout">
             {/* טופס פרסום לפי תבנית */}
             <form className="community-composer" onSubmit={handlePostSubmit}>
               <div className="form-group">
@@ -944,6 +950,7 @@ export default function App() {
                       key={tpl}
                       type="button"
                       className={`tag-chip ${postTemplate === tpl ? 'selected' : ''}`}
+                      aria-pressed={postTemplate === tpl}
                       onClick={() => setPostTemplate(tpl)}
                     >
                       {tpl}
@@ -1004,20 +1011,25 @@ export default function App() {
                         id={`community-post-${post.id}`}
                         className={`post-card ${highlightedPostId === post.id ? 'highlighted-post' : ''}`}>
                     <div className="post-header">
-                      <span className="template-badge">{post.template}</span>
+                      <span className={`template-badge ${getPostTemplate(post) === 'אזהרה' ? 'warning' : ''}`}>
+                        {getPostTemplate(post)}
+                      </span>
                       <span className="post-meta">
-                        {post.platform ? `${post.platform} • ` : ''}
-                        {post.date || 'היום'}
+                        {post.platform ? <><bdi>{post.platform}</bdi> • </> : ''}
+                        {post.created_at
+                          ? new Date(post.created_at).toLocaleDateString('he-IL')
+                          : post.date || 'היום'}
                       </span>
                     </div>
 
-                    {post.targetLink && (
+                    {(post.targetLink || post.profile?.username) && (
                       <div className="post-target">
-                        פרופיל מדווח: {post.targetLink}
+                        פרופיל מדווח:{' '}
+                        <bdi dir="ltr">{post.targetLink || `@${post.profile.username}`}</bdi>
                       </div>
                     )}
 
-                    <div className="post-body">{post.summary || post.body}</div>
+                    <div className="post-body">{post.content?.summary || post.summary || post.body}</div>
 
                     {/* אימוג'ים מהירים + כפתור תגובה תומכת */}
                       <div className="post-actions-row">
@@ -1030,6 +1042,7 @@ export default function App() {
                                 key={emoji}
                                 type="button"
                                 className={`emoji-btn ${isActive ? 'active' : ''}`}
+                                aria-pressed={isActive}
                                 onClick={() => handleToggleReaction(post.id, emoji)}
                               >
                                 {emoji} {count}
@@ -1077,24 +1090,25 @@ export default function App() {
                 );
               })}
             </div>
+            </div>
           </div>
         )}
 
         {activeTab === 'profile' && (
-          <div className="preview-card">
+          <div className="page">
             <h2>הפרופיל האישי שלי</h2>
             <div className="stats-grid">
-              <div className="feature-card" {...cardButtonProps(showReports, handleToggleReports)}>
+              <div className="stat-card" {...cardButtonProps(showReports, handleToggleReports)}>
                 <strong> דיווחים </strong>
                 <p>{myReports.length}</p>
               </div>
               
-              <div className="feature-card" {...cardButtonProps(showPosts, () => setShowPosts(!showPosts))}>
+              <div className="stat-card" {...cardButtonProps(showPosts, () => setShowPosts(!showPosts))}>
                 <strong>פוסטים </strong>
                 <p>{myPosts.length}</p>
              </div>
 
-             <div className="feature-card" {...cardButtonProps(showBlocked, handleToggleBlockedList)}>
+             <div className="stat-card" {...cardButtonProps(showBlocked, handleToggleBlockedList)}>
                 <strong> פרופילים חסומים</strong>
                 <p>{blockedProfiles.length}</p>
              </div>  
@@ -1102,17 +1116,17 @@ export default function App() {
 
             {/* רשימת הפרופילים החסומים: נפתחת בלחיצה על הכרטיס למעלה */}
             {showBlocked && (
-              <div className="preview-card" style={{ marginTop: '16px' }}>
+              <div className="list-panel">
                 <h3>פרופילים חסומים</h3>
                 {blocklistError && (
-                  <p style={{ color: '#dc2626', marginBottom: '10px', fontSize: '0.9rem' }}>{blocklistError}</p>
+                  <p className="error-text">{blocklistError}</p>
                 )}
                 {blockedProfiles.length === 0 && !blocklistError && <p>אין פרופילים חסומים.</p>}
                 <div className="feed-list">
                   {blockedProfiles.map((profile) => (
                     <div key={profile.profile_id} className="profile-list-item">
                       <div>
-                        <strong><bdi>@{profile.username}</bdi></strong>
+                        <strong><bdi dir="ltr">@{profile.username}</bdi></strong>
                         {profile.created_at && (
                           <div className="post-meta">
                             נחסם ב-{new Date(profile.created_at).toLocaleDateString('he-IL')}
@@ -1134,7 +1148,7 @@ export default function App() {
             )}
             {/* הדיווחים שלי: נפתח בלחיצה על הכרטיס "דיווחים" */}
             {showReports && (
-            <div className="preview-card" style={{ marginTop: '16px' }}>
+            <div className="list-panel">
               <h3>הדיווחים שלי</h3>
               {myReports.length === 0 && <p>עדיין לא שלחת דיווחים.</p>}
               <div className="feed-list">
@@ -1142,7 +1156,9 @@ export default function App() {
                   <div key={rep.id} className="profile-list-item">
                     <div>
                       <strong>
-                        {rep.profile?.username ? `@${rep.profile.username}` : rep.target}
+                        <bdi dir="ltr">
+                          {rep.profile?.username ? `@${rep.profile.username}` : rep.target}
+                        </bdi>
                       </strong>
                       <div className="post-meta">
                         {categoryOptions.find((c) => c.id === rep.complaint_type)?.label ||
@@ -1174,7 +1190,7 @@ export default function App() {
             )}
             {/* פוסטים שפרסמתי: נפתח בלחיצה על הכרטיס "פוסטים" */}
             {showPosts && (
-              <div className="preview-card" style={{ marginTop: '16px' }}>
+              <div className="list-panel">
                 <h3>פוסטים שפרסמתי</h3>
                 {myPosts.length === 0 && <p>עדיין לא פרסמת פוסטים.</p>}
                   <div className="feed-list">
@@ -1182,17 +1198,11 @@ export default function App() {
                       <div
                         key={post.id}
                         className="profile-list-item comment-card clickable-post"
-                        onClick={() => handleGoToCommunityPost(post.id)}
-                        role="button"
-                        tabIndex={0}
+                        {...cardButtonProps(undefined, () => handleGoToCommunityPost(post.id))}
                       >
-                        <div className="post-header" style={{ width: '100%' }}>
-                          <span className="template-badge">
-                            {post.template_type === 'warning'
-                              ? 'אזהרה'
-                              : post.template_type === 'share'
-                              ? 'שיתוף'
-                              : post.template}
+                        <div className="post-header">
+                          <span className={`template-badge ${getPostTemplate(post) === 'אזהרה' ? 'warning' : ''}`}>
+                            {getPostTemplate(post)}
                           </span>
                           <span className="post-meta">
                             {post.created_at
@@ -1204,9 +1214,11 @@ export default function App() {
                           <div className="post-meta">
                             על הפרופיל:{' '}
                             <strong>
-                              {post.profile?.username
-                                ? `@${post.profile.username}`
-                                : post.targetLink || post.target}
+                              <bdi dir="ltr">
+                                {post.profile?.username
+                                  ? `@${post.profile.username}`
+                                  : post.targetLink || post.target}
+                              </bdi>
                             </strong>
                           </div>
                         )}
@@ -1237,36 +1249,6 @@ export default function App() {
          </>
          )}
          
-      {/* גלי אומברה רכים בתחתית המסך */}
-      <svg
-        className="soft-waves"
-        viewBox="0 0 1440 320"
-        preserveAspectRatio="none"
-      >
-        <defs>
-          <linearGradient id="waveGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={isDarkMode ? '#2dd4bf' : '#5eead4'} stopOpacity={isDarkMode ? '0.3' : '0.45'} />
-            <stop offset="50%" stopColor={isDarkMode ? '#38bdf8' : '#7dd3fc'} stopOpacity={isDarkMode ? '0.3' : '0.45'} />
-            <stop offset="100%" stopColor={isDarkMode ? '#a855f7' : '#c084fc'} stopOpacity={isDarkMode ? '0.3' : '0.45'} />
-          </linearGradient>
-
-          <linearGradient id="waveGrad2" x1="100%" y1="0%" x2="0%" y2="0%">
-            <stop offset="0%" stopColor={isDarkMode ? '#c084fc' : '#d8b4fe'} stopOpacity={isDarkMode ? '0.35' : '0.55'} />
-            <stop offset="50%" stopColor={isDarkMode ? '#0ea5e9' : '#38bdf8'} stopOpacity={isDarkMode ? '0.35' : '0.55'} />
-            <stop offset="100%" stopColor={isDarkMode ? '#14b8a6' : '#2dd4bf'} stopOpacity={isDarkMode ? '0.35' : '0.55'} />
-          </linearGradient>
-        </defs>
-
-        <path
-          fill="url(#waveGrad1)"
-          d="M0,192L60,181.3C120,171,240,149,360,160C480,171,600,213,720,218.7C840,224,960,192,1080,165.3C1200,139,1320,117,1380,106.7L1440,96L1440,320L0,320Z"
-        />
-        <path
-          fill="url(#waveGrad2)"
-          d="M0,256L80,240C160,224,320,192,480,197.3C640,203,800,245,960,250.7C1120,256,1280,224,1360,208L1440,192L1440,320L0,320Z"
-        />
-      </svg>
-
     </div>
   );
 }
