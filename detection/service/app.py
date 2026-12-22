@@ -23,8 +23,8 @@ from pydantic import BaseModel, Field
 
 DETECTION_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DETECTION_DIR))
-
-MODEL_DIR = os.environ.get("MODEL_DIR", str(DETECTION_DIR / "model_out_v4"))
+# model_path = "/Users/mayasharon/Desktop/BlockMe-QueenB-Hackathon/detection/model_out_v5"
+MODEL_DIR = os.environ.get("MODEL_DIR", str(DETECTION_DIR / model_path))
 OFFENSIVE_THRESHOLD = float(os.environ.get("OFFENSIVE_THRESHOLD", "0.5"))
 SEV3_THRESHOLD = float(os.environ.get("SEV3_THRESHOLD", "0.3"))
 CACHE_SIZE = int(os.environ.get("CACHE_SIZE", "10000"))

@@ -15,3 +15,7 @@ generated_raw.csv
 
 __pycache__/
 .pytest_cache/
+
+/venv
+
+/Dockerfile

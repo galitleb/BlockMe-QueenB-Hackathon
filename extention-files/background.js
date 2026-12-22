@@ -16,6 +16,12 @@ const CONFIG = {
 
 const SESSION_KEY = "blockme_session";
 
+// Where messages are checked:
+// true  = the model server on this Mac (uvicorn service.app:app --port 8000)
+// false = the model inside the extension (offscreen.html)
+const USE_MODEL_SERVER = false;
+const MODEL_SERVER_URL = "http://localhost:8000";
+
 console.log("BlockMe background service worker active");
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -102,10 +108,49 @@ async function getValidToken() {
   }
 }
 
+// ---------- המודל (רץ במחשב של המשתמשת, בדף המוסתר offscreen.html) ----------
+
+let creatingOffscreen = null;
+
+async function ensureOffscreen() {
+  if (!creatingOffscreen) {
+    creatingOffscreen = (async () => {
+      if (await chrome.offscreen.hasDocument()) return;
+      await chrome.offscreen.createDocument({
+        url: "offscreen.html",
+        reasons: ["WORKERS"],
+        justification: "Runs the BlockMe message safety model on this computer"
+      });
+    })().finally(() => { creatingOffscreen = null; });
+  }
+  await creatingOffscreen;
+}
+
+async function detectLocally(body) {
+  try {
+    if (USE_MODEL_SERVER) {
+      const response = await fetch(`${MODEL_SERVER_URL}/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      return { ok: response.ok, status: response.status, data, error: response.ok ? null : data.error };
+    }
+    await ensureOffscreen();
+    return await chrome.runtime.sendMessage({ target: "offscreen", type: "BLOCKME_DETECT", body });
+  } catch (err) {
+    return { ok: false, status: 0, error: err.message };
+  }
+}
+
 // ---------- קריאה לשרת ----------
 
 // מחזיר תמיד { ok, status, data, error } כדי שהצד השני לא יצטרך לטפל בחריגות
 async function callApi(path, method = "GET", body = null) {
+  // Messages are checked on this computer, not on the server
+  if (path === "/api/detect") return detectLocally(body);
+
   const token = await getValidToken();
   if (!token) {
     return { ok: false, status: 401, error: "not_logged_in" };

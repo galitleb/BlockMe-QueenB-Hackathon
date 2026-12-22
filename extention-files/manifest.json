@@ -5,8 +5,13 @@
   "description": "הגנה מפני תוכן פוגעני ומשתמשים חסומים באינסטגרם",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "offscreen"
   ],
+  "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "host_permissions": [
     "*://*.instagram.com/*",
     "https://blockme-queenb-hackathon-server.onrender.com/*",
