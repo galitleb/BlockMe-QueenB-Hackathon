@@ -22,7 +22,8 @@ const USER_DATA_KEYS = [
   "blockme_blocked_ids",
   "blockme_reported_users",
   "blockme_reports",
-  "blockme_unblocked_users"
+  "blockme_unblocked_users", // from older versions
+  "blockme_handled_messages"
 ];
 
 // Where messages are checked:

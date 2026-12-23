@@ -2,7 +2,6 @@ const STORAGE_KEY = "blockme_blocked_users";
 // שם משתמש -> profile_id בשרת. צריך את ה-id כדי למחוק (DELETE /api/blocklist/:profileId)
 const BLOCKED_IDS_KEY = "blockme_blocked_ids";
 const PLATFORM = "instagram";
-const UNBLOCKED_USERS_KEY = "blockme_unblocked_users";
 
 const statusBadge = document.getElementById("status-badge");
 const pageStatus = document.getElementById("page-status");
@@ -124,14 +123,6 @@ async function getStoredBlockedUsers() {
   }
 }
 
-// Users she unblocked herself. content.js never blocks them automatically again.
-async function rememberUnblocked(usernames, unblocked) {
-  const data = await chrome.storage.local.get(UNBLOCKED_USERS_KEY);
-  const saved = new Set(data[UNBLOCKED_USERS_KEY] || []);
-  usernames.forEach((u) => (unblocked ? saved.add(u) : saved.delete(u)));
-  await chrome.storage.local.set({ [UNBLOCKED_USERS_KEY]: Array.from(saved) });
-}
-
 async function getStoredIds() {
   const data = await chrome.storage.local.get(BLOCKED_IDS_KEY);
   return data[BLOCKED_IDS_KEY] || {};
@@ -159,11 +150,6 @@ async function syncBlockedFromServer() {
 
   const items = response.data.filter((item) => item.platform === PLATFORM);
 
-  // Was on the server last time and now is not: unblocked in the web app
-  const serverNames = new Set(items.map((item) => item.username));
-  const unblockedInApp = Object.keys(await getStoredIds()).filter((u) => !serverNames.has(u));
-  await rememberUnblocked(unblockedInApp, true);
-
   const ids = {};
   items.forEach((item) => {
     ids[item.username] = item.profile_id;
@@ -175,7 +161,6 @@ async function syncBlockedFromServer() {
 }
 
 async function addBlockedUser(username) {
-  await rememberUnblocked([username], false);
   const current = await getStoredBlockedUsers();
   const updated = await saveBlockedUsers([...current, username]);
   renderBlockedList(updated);
@@ -189,7 +174,6 @@ async function addBlockedUser(username) {
 
 async function removeBlockedUser(username) {
   const target = normalizeUsername(username);
-  await rememberUnblocked([target], true);
   const current = await getStoredBlockedUsers();
   const updated = await saveBlockedUsers(current.filter((u) => u !== target));
   renderBlockedList(updated);
