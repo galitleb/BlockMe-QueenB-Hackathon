@@ -3,10 +3,12 @@
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from auth import get_current_user
+from parent_alert import ALERT_SEVERITY, send_parent_alert
 from routers.backend2_helpers import check_platform, clean_username, ensure_user_row, get_or_create_profile
 from supabase_client import supabase
 from utils import to_utc_iso
@@ -28,7 +30,7 @@ class AutoReport(BaseModel):
 
 
 @router.post("/reports/auto", status_code=201)
-def auto_report(body: AutoReport, current_user=Depends(get_current_user)):
+def auto_report(body: AutoReport, background: BackgroundTasks, current_user=Depends(get_current_user)):
     known = supabase.table("complaint_types").select("key").eq("key", body.complaint_type).execute().data
     if not known:
         raise HTTPException(status_code=400, detail="Invalid complaint_type")
@@ -46,12 +48,22 @@ def auto_report(body: AutoReport, current_user=Depends(get_current_user)):
         "is_anonymous": body.is_anonymous,
         "source": "extension",  # set by the server (contract 4.3)
     }
+    if body.severity == ALERT_SEVERITY:
+        # Runs only after the response is sent, so the extension doesn't wait for the email
+        background.add_task(
+            send_parent_alert,
+            current_user.id,
+            profile["username"],
+            body.conversation_snippet,
+            body.model_label or body.complaint_type,
+        )
     try:
         created = supabase.table("reports").insert(row).execute().data[0]
     except Exception as e:
         # UNIQUE (reporter_id, profile_id, complaint_type)
         if "23505" in str(e) or "duplicate" in str(e).lower():
-            raise HTTPException(status_code=409, detail="You already reported this profile for this reason")
+            # Returned and not raised: raising would cancel the parent email, and this is still a new message
+            return JSONResponse(status_code=409, content={"error": "You already reported this profile for this reason"})
         raise
     return {
         "id": created["id"],
