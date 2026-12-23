@@ -31,7 +31,7 @@ const USER_DATA_KEYS = [
 // false = the model inside the extension (offscreen.html)
 const USE_SERVER_DETECTION = true;
 // Only for checking messages. To test with the server on your Mac, change to LOCAL_API_URL.
-const DETECTION_API_URL = LOCAL_API_URL;
+const DETECTION_API_URL = RENDER_API_URL;
 
 console.log("BlockMe background service worker active");
 
