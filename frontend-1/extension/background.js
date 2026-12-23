@@ -27,10 +27,11 @@ const USER_DATA_KEYS = [
 ];
 
 // Where messages are checked:
-// true  = the model server on this Mac (uvicorn service.app:app --port 8000)
+// true  = our server, which asks OpenAI (POST /api/detect)
 // false = the model inside the extension (offscreen.html)
-const USE_MODEL_SERVER = false;
-const MODEL_SERVER_URL = "http://localhost:8000";
+const USE_SERVER_DETECTION = true;
+// Only for checking messages. To test with the server on your Mac, change to LOCAL_API_URL.
+const DETECTION_API_URL = LOCAL_API_URL;
 
 console.log("BlockMe background service worker active");
 
@@ -138,15 +139,6 @@ async function ensureOffscreen() {
 
 async function detectLocally(body) {
   try {
-    if (USE_MODEL_SERVER) {
-      const response = await fetch(`${MODEL_SERVER_URL}/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-      const data = await response.json();
-      return { ok: response.ok, status: response.status, data, error: response.ok ? null : data.error };
-    }
     await ensureOffscreen();
     return await chrome.runtime.sendMessage({ target: "offscreen", type: "BLOCKME_DETECT", body });
   } catch (err) {
@@ -158,15 +150,16 @@ async function detectLocally(body) {
 
 // מחזיר תמיד { ok, status, data, error } כדי שהצד השני לא יצטרך לטפל בחריגות
 async function callApi(path, method = "GET", body = null) {
-  // Messages are checked on this computer, not on the server
-  if (path === "/api/detect") return detectLocally(body);
+  const isDetection = path === "/api/detect";
+  if (isDetection && !USE_SERVER_DETECTION) return detectLocally(body);
 
   const token = await getValidToken();
   if (!token) {
     return { ok: false, status: 401, error: "not_logged_in" };
   }
   try {
-    const response = await fetch(`${CONFIG.API_URL}${path}`, {
+    const baseUrl = isDetection ? DETECTION_API_URL : CONFIG.API_URL;
+    const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
