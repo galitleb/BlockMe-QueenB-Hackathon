@@ -64,7 +64,7 @@ function renderLoginState(loggedIn, email = "") {
 function setSignupMode(on) {
   isSignupMode = on;
   loginError.innerText = "";
-  loginTitle.innerText = on ? "BLOCKME הרשמה" : "BLOCKME התחברות";
+  loginTitle.innerText = on ? "Block4Me הרשמה" : "Block4Me התחברות";
   loginSubmit.innerText = on ? "הרשמה" : "התחברות";
   passwordInput.autocomplete = on ? "new-password" : "current-password";
   toggleSignupBtn.innerText = on ? "כבר יש לך חשבון? להתחברות" : "אין לך חשבון? להרשמה";
@@ -276,7 +276,7 @@ async function refreshPageStatus(forceShow = false) {
 
   if (!response.isSupported) {
     statusBadge.innerText = "רק בהודעות";
-    pageStatus.innerText = "BlockMe פועל בתוך תיבת ההודעות של Instagram.";
+    pageStatus.innerText = "Block4Me פועל בתוך תיבת ההודעות של Instagram.";
     
     return;
   }

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "BlockMe",
+  "name": "Block4Me",
   "version": "1.2.0",
   "description": "הגנה מפני תוכן פוגעני ומשתמשים חסומים באינסטגרם",
   "permissions": [
@@ -30,7 +30,7 @@
       "32": "icons/icon32.png"
     },
     "default_popup": "popup.html",
-    "default_title": "BlockMe"
+    "default_title": "Block4Me"
   },
   "background": {
     "service_worker": "background.js"
