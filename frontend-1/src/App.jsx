@@ -31,7 +31,7 @@ const usernameFrom = (text) =>
     .toLowerCase();
 
 const isSameProfile = (a, b) =>
-  usernameFrom(a.username) === usernameFrom(b.username) &&
+  usernameFrom(a.username || '') === usernameFrom(b.username || '') &&
   (a.platform || 'instagram').toLowerCase() === (b.platform || 'instagram').toLowerCase();
 
 const INITIAL_COMMUNITY_POSTS = [];
@@ -54,11 +54,17 @@ const getPostTemplate = (post) =>
     ? 'אזהרה'
     : post.template_type === 'share'
     ? 'שיתוף'
-    : post.template;
+    : post.template || 'שיתוף';
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(
+    () => localStorage.getItem('activeTab') || 'home'
+  );
+
+  useEffect(() => {
+    localStorage.setItem('activeTab', activeTab);
+  }, [activeTab]);
 
   const [reportedProfiles, setReportedProfiles] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -78,11 +84,14 @@ export default function App() {
   const [isAutoPostPublished, setIsAutoPostPublished] = useState(false);
   const [isAutoPosting, setIsAutoPosting] = useState(false);
   // דיווחים שכבר נשמרו בשליחה הנוכחית, כדי שניסיון חוזר לא ייצור כפילויות
-  const sentReports = useRef({ username: '', idsByType: {}, evidenceSent: false });
+  const sentReports = useRef({ username: '', idsByType: {} });
   const [searchInput, setSearchInput] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
   const [highlightedPostId, setHighlightedPostId] = useState(null);
   
+  useEffect(() => {
+    setApiError('');
+  }, [activeTab]);
 
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -130,7 +139,23 @@ export default function App() {
           setBlockedProfiles(blocklistRes.value);
         }
         if (postsRes.status === 'fulfilled' && Array.isArray(postsRes.value?.posts)) {
-          setPosts(postsRes.value.posts);
+          const loadedPosts = postsRes.value.posts;
+          setPosts(loadedPosts);
+
+          Promise.all(
+            loadedPosts.map(async (post) => {
+              if (!post.comments_count) return post;
+              try {
+                const res = await getPostComments(post.id);
+                const comments = Array.isArray(res) ? res : (res?.comments || []);
+                return { ...post, comments };
+              } catch {
+                return post;
+              }
+            })
+          ).then((postsWithComments) => {
+            setPosts(postsWithComments);
+          });
         }
       }
     );
@@ -181,9 +206,16 @@ export default function App() {
           rawUsername,
           (profile.platform || 'instagram').toLowerCase()
         );
-        if (added) {
-          setBlockedProfiles((prev) => [added, ...prev]);
-        }
+        setBlockedProfiles((prev) => [
+          {
+            id: added?.id || added?.profile_id || Date.now(),
+            profile_id: added?.profile_id || added?.id,
+            username: added?.username || rawUsername,
+            platform: added?.platform || (profile.platform || 'instagram').toLowerCase(),
+            ...(typeof added === 'object' && added !== null ? added : {}),
+          },
+          ...prev,
+        ]);
       }
     } catch (err) {
       setSearchError(err.message || 'שגיאה בעדכון החסימה');
@@ -201,7 +233,7 @@ export default function App() {
     // השרת שומר סוג תלונה אחד בכל דיווח, לכן נשלח דיווח נפרד לכל סוג שנבחר
     const complaintTypes = selectedCategories.length > 0 ? selectedCategories : ['other'];
     if (sentReports.current.username !== username) {
-      sentReports.current = { username, idsByType: {}, evidenceSent: false };
+      sentReports.current = { username, idsByType: {} };
     }
     const sent = sentReports.current;
 
@@ -222,12 +254,15 @@ export default function App() {
         sent.idsByType[complaintType] = created.id;
       }
 
-      if (screenshotFile && !sent.evidenceSent) {
-        await uploadReportEvidence(sent.idsByType[complaintTypes[0]], screenshotFile);
-        sent.evidenceSent = true;
+      if (screenshotFile) {
+        try {
+          await uploadReportEvidence(sent.idsByType[complaintTypes[0]], screenshotFile);
+        } catch {
+          // הדיווח עצמו נשמר, ממשיכים למסך אישור גם אם העלאת התמונה נכשלה בשרת
+        }
       }
 
-      sentReports.current = { username: '', idsByType: {}, evidenceSent: false };
+      sentReports.current = { username: '', idsByType: {} };
       setLastReportedData({
         username,
         categories: complaintTypes.map(
@@ -264,9 +299,42 @@ export default function App() {
 
   const [myReports, setMyReports] = useState([]);
 
-  const myPosts = posts.filter(
-    (p) => p.isMine || (session?.user?.id && p.user_id === session.user.id)
-  );
+  const [myPostIds, setMyPostIds] = useState([]);
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setMyPostIds([]);
+      return;
+    }
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(`blockme_my_posts_${session.user.id}`) || '[]'
+      );
+      setMyPostIds(Array.isArray(saved) ? saved : []);
+    } catch {
+      setMyPostIds([]);
+    }
+  }, [session?.user?.id]);
+
+  const rememberMyPostId = (postId) => {
+    if (!postId || !session?.user?.id) return;
+    setMyPostIds((prev) => {
+      if (prev.includes(postId)) return prev;
+      const next = [postId, ...prev];
+      localStorage.setItem(
+        `blockme_my_posts_${session.user.id}`,
+        JSON.stringify(next)
+      );
+      return next;
+    });
+  };
+
+    const myPosts = posts.filter(
+      (p) =>
+        p.isMine ||
+        myPostIds.includes(p.id) ||
+        (session?.user?.id && p.user_id === session.user.id)
+    );
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
   const [showBlocked, setShowBlocked] = useState(false);
@@ -392,6 +460,7 @@ export default function App() {
         });
 
         setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+        rememberMyPostId(created?.id);
         setPostTargetLink('');
         setPostSummary('');
       } catch (err) {
@@ -524,9 +593,10 @@ export default function App() {
         isAnonymous: true,
       });
       setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+      rememberMyPostId(created?.id);
       setIsAutoPostPublished(true);
     } catch (err) {
-      setApiError(err.message || 'שגיאה בפרסום הפוסט');
+      setApiError(err.message || 'שגיאה בפרסום הפוסט האוטומטי');
     } finally {
       setIsAutoPosting(false);
     }
@@ -582,7 +652,11 @@ export default function App() {
                     <button
                       type="button"
                       className="signout-btn"
-                      onClick={() => supabase.auth.signOut()}
+                      onClick={() => {
+                        localStorage.removeItem('activeTab');
+                        setActiveTab('home');
+                        supabase.auth.signOut();
+                      }}
                     >
                       התנתקות
                     </button>
@@ -634,7 +708,7 @@ export default function App() {
               <div className="feature-card tone-mint" {...cardButtonProps(undefined, () => openTab('community'))}>
                 <div className="feature-copy">
                   <strong>קהילה שמבינה אותך</strong>
-                  <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות</p>
+                  <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות.</p>
                   <span className="feature-go"><Icon name="go" /></span>
                 </div>
                 <div className="feature-art"><CommunityArt /></div>
@@ -653,7 +727,7 @@ export default function App() {
             </div>
 
             <section className="closing-band">
-              <p>Block Me הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.</p>
+              <p>BlockMe הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.</p>
             </section>
           </div>
         )}
@@ -1000,13 +1074,20 @@ export default function App() {
               </button>
             </form>
 
-            {/* פיד הפוסטים */}
+             {/* פיד הפוסטים */}
             <div className="feed-list">
               {posts.map((post) => {
                 const myPostReactions = userReactions[post.id] || [];
                 const isMenuOpen = openCommentPostId === post.id;
+                const postText = post.content?.summary || post.summary || post.body || '';
+                const postPlatform = post.profile?.platform || post.platform;
+                const postTarget = post.profile?.username ? `@${post.profile.username}` : post.targetLink;
+                const postDate = post.created_at
+                  ? new Date(post.created_at).toLocaleDateString('he-IL')
+                  : post.date || 'היום';
 
                 return (
+
                   <div key={post.id}
                         id={`community-post-${post.id}`}
                         className={`post-card ${highlightedPostId === post.id ? 'highlighted-post' : ''}`}>
@@ -1015,21 +1096,19 @@ export default function App() {
                         {getPostTemplate(post)}
                       </span>
                       <span className="post-meta">
-                        {post.platform ? <><bdi>{post.platform}</bdi> • </> : ''}
-                        {post.created_at
-                          ? new Date(post.created_at).toLocaleDateString('he-IL')
-                          : post.date || 'היום'}
+                        {postPlatform ? <><bdi>{postPlatform}</bdi> • </> : ''}
+                        {postDate}
                       </span>
                     </div>
 
-                    {(post.targetLink || post.profile?.username) && (
+                    {postTarget && (
                       <div className="post-target">
                         פרופיל מדווח:{' '}
-                        <bdi dir="ltr">{post.targetLink || `@${post.profile.username}`}</bdi>
+                        <bdi dir="ltr">{postTarget}</bdi>
                       </div>
                     )}
 
-                    <div className="post-body">{post.content?.summary || post.summary || post.body}</div>
+                    <div className="post-body">{postText}</div>
 
                     {/* אימוג'ים מהירים + כפתור תגובה תומכת */}
                       <div className="post-actions-row">

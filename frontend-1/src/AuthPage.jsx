@@ -31,11 +31,22 @@ export default function AuthPage() {
         if (error) throw error;
         setSuccessMsg('נרשמת בהצלחה! בדקי את המייל לאימות החשבון (אם נדרש).');
       }
-    } catch (err) {
-      setErrorMsg(err.message || 'אירעה שגיאה, נסי שוב.');
-    } finally {
-      setLoading(false);
-    }
+     } catch (err) {
+        const msg = (err.message || '').toLowerCase();
+        if (msg.includes('invalid login credentials')) {
+          setErrorMsg('אימייל או סיסמה שגויים.');
+        } else if (msg.includes('user already registered')) {
+          setErrorMsg('כבר קיים חשבון עם כתובת האימייל הזו.');
+        } else if (msg.includes('email not confirmed')) {
+          setErrorMsg('יש לאמת את כתובת האימייל לפני ההתחברות.');
+        } else if (msg.includes('password')) {
+          setErrorMsg('הסיסמה חייבת להכיל לפחות 6 תווים.');
+        } else {
+          setErrorMsg('אירעה שגיאה, נסי שוב.');
+        }
+      } finally {
+        setLoading(false);
+      }
   };
 
   return (
@@ -44,7 +55,7 @@ export default function AuthPage() {
       <div className="auth-heading">
         <h2>{isLogin ? 'התחברות' : 'יצירת חשבון חדש'}</h2>
         <p className="card-subtitle">
-          <strong> Block Me — המרחב הבטוח שלך ברשת 💜 </strong>
+          <strong> BlockMe — המרחב הבטוח שלך ברשת 💜 </strong>
         </p>
       </div>
 
