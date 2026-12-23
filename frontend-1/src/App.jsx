@@ -23,7 +23,7 @@ const INITIAL_REPORTED_PROFILES = [
   {
     id: 1,
     username: 'david_k_99',
-    platform: 'Instagram',
+    platform: 'instagram',
     profileLink: '[suspicious link removed]',
     reportsCount: 5,
     categoryCounts: {
@@ -36,8 +36,8 @@ const INITIAL_REPORTED_PROFILES = [
   {
     id: 2,
     username: 'noam.official_',
-    platform: 'TikTok',
-    profileLink: 'https://www.tiktok.com/@noam.official_',
+    platform: 'instagram',
+    profileLink: 'https://www.instagram.com/fake_account_check_02',
     reportsCount: 2,
     categoryCounts: {
       'הטרדה': 0,
@@ -49,7 +49,7 @@ const INITIAL_REPORTED_PROFILES = [
   {
     id: 3,
     username: 'yossi_trades',
-    platform: 'Instagram',
+    platform: 'instagram',
     profileLink: '[suspicious link removed]',
     reportsCount: 7,
     categoryCounts: {
@@ -65,7 +65,13 @@ const INITIAL_COMMUNITY_POSTS = [];
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(
+    () => localStorage.getItem('activeTab') || 'home'
+  );
+
+  useEffect(() => {
+    localStorage.setItem('activeTab', activeTab);
+  }, [activeTab]);
 
   const [reportedProfiles, setReportedProfiles] = useState(INITIAL_REPORTED_PROFILES);
   const [platform, setPlatform] = useState('Instagram');
@@ -85,6 +91,9 @@ export default function App() {
   const [activeSearch, setActiveSearch] = useState('');
   const [highlightedPostId, setHighlightedPostId] = useState(null);
   
+  useEffect(() => {
+    setApiError('');
+  }, [activeTab]);
 
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -132,7 +141,23 @@ export default function App() {
           setBlockedProfiles(blocklistRes.value);
         }
         if (postsRes.status === 'fulfilled' && Array.isArray(postsRes.value?.posts)) {
-          setPosts(postsRes.value.posts);
+          const loadedPosts = postsRes.value.posts;
+          setPosts(loadedPosts);
+
+          Promise.all(
+            loadedPosts.map(async (post) => {
+              if (!post.comments_count) return post;
+              try {
+                const res = await getPostComments(post.id);
+                const comments = Array.isArray(res) ? res : (res?.comments || []);
+                return { ...post, comments };
+              } catch {
+                return post;
+              }
+            })
+          ).then((postsWithComments) => {
+            setPosts(postsWithComments);
+          });
         }
       }
     );
@@ -161,7 +186,7 @@ export default function App() {
       }
     };
 
-  const handleToggleBlock = async (profile) => {
+    const handleToggleBlock = async (profile) => {
     const rawUsername = profile.username.replace(/^@/, '').toLowerCase();
     const existing = blockedProfiles.find(
       (b) => b.username.replace(/^@/, '').toLowerCase() === rawUsername
@@ -179,9 +204,16 @@ export default function App() {
           rawUsername,
           (profile.platform || 'instagram').toLowerCase()
         );
-        if (added) {
-          setBlockedProfiles((prev) => [added, ...prev]);
-        }
+        setBlockedProfiles((prev) => [
+          {
+            id: added?.id || added?.profile_id || Date.now(),
+            profile_id: added?.profile_id || added?.id,
+            username: added?.username || rawUsername,
+            platform: added?.platform || (profile.platform || 'instagram').toLowerCase(),
+            ...(typeof added === 'object' && added !== null ? added : {}),
+          },
+          ...prev,
+        ]);
       }
     } catch (err) {
       setApiError(err.message || 'שגיאה בעדכון החסימה');
@@ -216,7 +248,11 @@ export default function App() {
       });
 
       if (screenshotFile && created?.id) {
-        await uploadReportEvidence(created.id, screenshotFile);
+        try {
+          await uploadReportEvidence(created.id, screenshotFile);
+        } catch {
+          // הדיווח עצמו נשמר, ממשיכים למסך אישור גם אם העלאת התמונה נכשלה בשרת
+        }
       }
 
       setLastReportedData({
@@ -256,9 +292,42 @@ export default function App() {
 
   const [myReports, setMyReports] = useState([]);
 
-  const myPosts = posts.filter(
-    (p) => p.isMine || (session?.user?.id && p.user_id === session.user.id)
-  );
+  const [myPostIds, setMyPostIds] = useState([]);
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setMyPostIds([]);
+      return;
+    }
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(`blockme_my_posts_${session.user.id}`) || '[]'
+      );
+      setMyPostIds(Array.isArray(saved) ? saved : []);
+    } catch {
+      setMyPostIds([]);
+    }
+  }, [session?.user?.id]);
+
+  const rememberMyPostId = (postId) => {
+    if (!postId || !session?.user?.id) return;
+    setMyPostIds((prev) => {
+      if (prev.includes(postId)) return prev;
+      const next = [postId, ...prev];
+      localStorage.setItem(
+        `blockme_my_posts_${session.user.id}`,
+        JSON.stringify(next)
+      );
+      return next;
+    });
+  };
+
+    const myPosts = posts.filter(
+      (p) =>
+        p.isMine ||
+        myPostIds.includes(p.id) ||
+        (session?.user?.id && p.user_id === session.user.id)
+    );
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
 
@@ -322,6 +391,7 @@ export default function App() {
         });
 
         setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+        rememberMyPostId(created?.id);
         setPostTargetLink('');
         setPostSummary('');
       } catch (err) {
@@ -436,7 +506,7 @@ export default function App() {
   const normalizeText = (text) => text.toLowerCase().replace(/[@._\s]/g, '');
 
   // פרסום פוסט תבניתי אוטומטי לקהילה מיד אחרי דיווח
-  const handleAutoPublishFromReport = () => {
+  const handleAutoPublishFromReport = async () => {
     if (!lastReportedData || isAutoPostPublished) return;
 
     const categoriesText =
@@ -444,22 +514,28 @@ export default function App() {
         ? lastReportedData.categories.join(', ')
         : 'התנהגות פוגענית';
 
-    const autoPost = {
-      id: Date.now(),
-      isMine: true,
-      template: 'אזהרה',
-      author: 'משתמשת אנונימית',
-      time: 'עכשיו',
-      platform: lastReportedData.platform || 'Instagram',
-      targetLink: lastReportedData.profileLink || '',
-      summary: `היי, דיווחתי הרגע על הפרופיל הזה בעקבות ${categoriesText}. ממליצה לכולן לשים לב ולחסום אותו אצלכן 🛡️`,
-      comments: [],
-      reactions: { '❤️': 0, '🫂': 0, '🛡️': 0, '💪': 0 },
-    };
+    const profileUsername = lastReportedData.profileLink?.trim()
+      ? lastReportedData.profileLink.trim().replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '')
+      : undefined;
 
-    setPosts((prev) => [autoPost, ...prev]);
-     setIsAutoPostPublished(true);
-      };
+    const summary = `היי, דיווחתי הרגע על הפרופיל הזה בעקבות ${categoriesText}. ממליצה לכולן לשים לב ולחסום אותו אצלכן 🛡️`;
+
+    setApiError('');
+    try {
+      const created = await createPost({
+        templateType: 'warning',
+        summary,
+        profileUsername,
+        isAnonymous: true,
+      });
+
+      setPosts((prev) => [{ ...created, isMine: true, comments: [] }, ...prev]);
+      rememberMyPostId(created?.id);
+      setIsAutoPostPublished(true);
+    } catch (err) {
+      setApiError(err.message || 'שגיאה בפרסום הפוסט האוטומטי');
+    }
+  };
 
       // מעבר מפוסט בפרופיל לפוסט בקהילה
     const handleGoToCommunityPost = (postId) => {
@@ -490,7 +566,11 @@ export default function App() {
                   <button
                     type="button"
                     className="clear-search-btn"
-                    onClick={() => supabase.auth.signOut()}
+                    onClick={() => {
+                      localStorage.removeItem('activeTab');
+                      setActiveTab('home');
+                      supabase.auth.signOut();
+                    }}
                   >
                     התנתקות
                   </button>
@@ -553,10 +633,10 @@ export default function App() {
       <main className="main-container">
         {activeTab === 'home' && (
           <div className="preview-card" style={{ textAlign: 'center' }}>
-            <h1> Block Me </h1>
+            <h1> BlockMe </h1>
             <h2> המרחב הבטוח שלך ברשת🫂</h2>
             <p>
-              Block Me הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.
+              BlockMe הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.
             </p>
             <div className="home-grid">
               <div className="feature-card" onClick={() => setActiveTab('report')}>
@@ -571,7 +651,7 @@ export default function App() {
 
              <div className="feature-card" onClick={() => setActiveTab('community')}>
                 <strong> קהילה שמבינה אותך </strong>
-                <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות</p>
+                <p>מקום לשיתוף אזהרות ועדכונים בתבניות קבועות ומסודרות.</p>
              </div>
               
              <div className="feature-card">
@@ -581,7 +661,7 @@ export default function App() {
                </p>
              </div>
            </div>  
-           <br /><h3>  קול אחד קטן שומר על קהילה שלמה. <br />תודה שאת עוזרת להפוך את הרשת למקום נעים יותר</h3>
+           <br /><h3>קול אחד קטן שומר על קהילה שלמה.<br />תודה שאת עוזרת להפוך את הרשת למקום נעים יותר.</h3>
            <div style={{ fontSize: '2.2rem', marginBottom: '8px' }}>💜</div>
           </div>
         )}
@@ -619,7 +699,10 @@ export default function App() {
                   קטגוריות:{' '}
                   <strong>
                     {selectedCategories
-                      .map((c) => (c === 'אחר' && otherCategory ? `אחר (${otherCategory})` : c))
+                      .map((c) => {
+                        if (c === 'other' && otherCategory) return `אחר (${otherCategory})`;
+                        return categoryOptions.find((opt) => opt.id === c)?.label || c;
+                      })
                       .join(', ')}
                   </strong>
                   {' '}| מצב: {isAnonymous ? 'אנונימי (זהותך מוסתרת)' : 'מזוהה'}.
@@ -835,7 +918,9 @@ export default function App() {
                     : `@${profile.username}`;
 
                   const isBlocked = blockedProfiles.some(
-                    (b) => b.username.toLowerCase() === cleanHandle.toLowerCase()
+                    (b) =>
+                      (b.username || '').replace(/^@/, '').toLowerCase() ===
+                      cleanHandle.replace(/^@/, '').toLowerCase()
                   );
 
                   return (
@@ -936,31 +1021,44 @@ export default function App() {
               </button>
             </form>
 
-            {/* פיד הפוסטים */}
+             {/* פיד הפוסטים */}
             <div className="feed-list">
               {posts.map((post) => {
                 const myPostReactions = userReactions[post.id] || [];
                 const isMenuOpen = openCommentPostId === post.id;
+                const postText = post.content?.summary || post.summary || post.body || '';
+                const postTemplate =
+                  post.template_type === 'warning'
+                    ? 'אזהרה'
+                    : post.template_type === 'share'
+                    ? 'שיתוף'
+                    : post.template || 'שיתוף';
+                const postPlatform = post.profile?.platform || post.platform;
+                const postTarget = post.profile?.username ? `@${post.profile.username}` : post.targetLink;
+                const postDate = post.created_at
+                  ? new Date(post.created_at).toLocaleDateString('he-IL')
+                  : post.date || 'היום';
 
                 return (
+
                   <div key={post.id}
                         id={`community-post-${post.id}`}
                         className={`post-card ${highlightedPostId === post.id ? 'highlighted-post' : ''}`}>
                     <div className="post-header">
-                      <span className="template-badge">{post.template}</span>
+                      <span className="template-badge">{postTemplate}</span>
                       <span className="post-meta">
-                        {post.platform ? `${post.platform} • ` : ''}
-                        {post.date || 'היום'}
+                        {postPlatform ? `${postPlatform} • ` : ''}
+                        {postDate}
                       </span>
                     </div>
 
-                    {post.targetLink && (
+                    {postTarget && (
                       <div className="post-target">
-                        פרופיל מדווח: {post.targetLink}
+                        פרופיל מדווח: {postTarget}
                       </div>
                     )}
 
-                    <div className="post-body">{post.summary || post.body}</div>
+                    <div className="post-body">{postText}</div>
 
                     {/* אימוג'ים מהירים + כפתור תגובה תומכת */}
                       <div className="post-actions-row">
@@ -1078,6 +1176,38 @@ export default function App() {
                 </button>
               )}
             </div>
+             {/* כפרופילים שחסמתי*/}
+              <div className="preview-card" style={{ marginTop: '16px' }}>
+                <h3>פרופילים שחסמתי</h3>
+                {blockedProfiles.length === 0 ? (
+                  <p className="post-meta">עדיין לא חסמת פרופילים.</p>
+                ) : (
+                  <div className="feed-list">
+                    {blockedProfiles.map((b) => (
+                      <div
+                        key={b.profile_id || b.id || b.username}
+                        className="profile-list-item"
+                      >
+                        <div>
+                          <strong>
+                            @{(b.username || '').replace(/^@/, '')}
+                          </strong>
+                          <div className="post-meta">
+                            {b.platform || 'instagram'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="block-btn blocked"
+                          onClick={() => handleToggleBlock(b)}
+                        >
+                          הסר חסימה
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             {/* כרטיסייה מתחת: פוסטים שפרסמתי */}
               <div className="preview-card" style={{ marginTop: '16px' }}>
                 <h3>פוסטים שפרסמתי</h3>
