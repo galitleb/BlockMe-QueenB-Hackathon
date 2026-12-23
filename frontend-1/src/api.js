@@ -134,3 +134,12 @@ export const addPostComment = (postId, { content, isAnonymous }) =>
     method: 'POST',
     body: { content, is_anonymous: Boolean(isAnonymous) },
   });
+
+// הוספה או הסרה של אימוג'י. מחזיר את הספירות המעודכנות של הפוסט
+export const addPostReaction = (postId, emoji) =>
+  apiRequest(`/api/posts/${postId}/reactions`, { method: 'POST', body: { emoji } });
+
+export const removePostReaction = (postId, emoji) =>
+  apiRequest(`/api/posts/${postId}/reactions?${new URLSearchParams({ emoji })}`, {
+    method: 'DELETE',
+  });

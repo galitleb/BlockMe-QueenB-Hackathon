@@ -4,7 +4,8 @@ Shared Supabase database snapshot and search prototype (2026-12-14).
 
 ## Files
 
-- `schema.sql`: eight public tables, constraints, complaint type lookup data, authentication/profile triggers and RLS enablement.
+- `schema.sql`: nine public tables, constraints, complaint type lookup data, authentication/profile triggers and RLS enablement.
+- `post_reactions.sql`: adds the emoji reactions table to an existing database.
 - `search.sql`: username normalization, approximate profile search and summaries of all report statuses.
 - `seed.sql`: optional synthetic smoke test, rolled back at the end.
 
@@ -28,6 +29,7 @@ Do not execute these initialization scripts on the existing shared database. The
 - `user_blocklist`: personal blocked profiles.
 - `posts`: JSONB template content and optional profile reference.
 - `comments`: currently restricted to seven provisional response templates.
+- `post_reactions`: one row per user, emoji and post; restricted to the four emojis shown in the app.
 
 ## Search prototype
 
@@ -51,7 +53,7 @@ These are database-level checks, not API integration or end-user authorization t
 
 - Search policy: for the current demo, all report statuses are included, as coordinated with Backend 1. Verification procedures remain to be defined before real-world use.
 - Backend 1 currently exposes a constant complaint-type list matching the lookup table; coordinate switching to a table-backed response if required by the contract. Old complaint identifiers are no longer accepted by the shared database.
-- RLS is enabled on all eight public tables, with no policies observed at snapshot time. Backend code uses a server-side service-role key and authenticates users; authorization must be verified for each endpoint. Do not expose the service-role key to clients. Review function execution grants and the SECURITY DEFINER signup function's search path.
+- RLS is enabled on all nine public tables, with no policies observed at snapshot time. Backend code uses a server-side service-role key and authenticates users; authorization must be verified for each endpoint. Do not expose the service-role key to clients. Review function execution grants and the SECURITY DEFINER signup function's search path.
 - Confirm the final community response/template bank with Data 1. The draft contract permits free-text comments, while the current DB restricts them to a provisional bank. Post/comment anonymity defaults in the DB are true, whereas the draft API defaults are false.
 - Verify private evidence upload, stored paths, ownership checks, signed URL creation and eventual file cleanup through the backend.
 - `model_version` exists in the DB but is not part of the detection response; coordinate how it will be populated. Model scores from clients are not proof of harm.

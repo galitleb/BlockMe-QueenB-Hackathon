@@ -17,6 +17,8 @@ import {
   createPost,
   getPostComments,
   addPostComment,
+  addPostReaction,
+  removePostReaction,
 } from './api';
 
 // מחלץ שם משתמש נקי משם, מ-@שם או מקישור לפרופיל (גם קישור שיתוף עם ?igsh=...)
@@ -154,7 +156,14 @@ export default function App() {
               }
             })
           ).then((postsWithComments) => {
-            setPosts(postsWithComments);
+            // מוסיפים רק את התגובות, כדי לא לדרוס אימוג'י שנלחץ בזמן הטעינה
+            const commentsById = new Map(postsWithComments.map((p) => [p.id, p.comments]));
+            setPosts((prev) =>
+              prev.map((p) => {
+                const comments = commentsById.get(p.id);
+                return comments ? { ...p, comments } : p;
+              })
+            );
           });
         }
       }
@@ -291,7 +300,9 @@ export default function App() {
   const [postTargetLink, setPostTargetLink] = useState('');
   const [postSummary, setPostSummary] = useState('');
   const [commentInputs, setCommentInputs] = useState({});
-  const [userReactions, setUserReactions] = useState({});
+  const [reactionErrorPostId, setReactionErrorPostId] = useState(null);
+  // אימוג'ים שנמצאים כרגע בשמירה, כדי שלחיצה כפולה מהירה לא תשלח פעמיים
+  const savingReactions = useRef(new Set());
 
   // נתוני פרופיל אישי 
   const [showAllReports, setShowAllReports] = useState(false);
@@ -496,32 +507,49 @@ export default function App() {
       }
     };
 
-  // לחיצה על אימוגי
-  const handleToggleReaction = (postId, emoji) => {
-    const currentUserReactions = userReactions[postId] || [];
-    const alreadyReacted = currentUserReactions.includes(emoji);
-
-    setUserReactions((prev) => ({
-      ...prev,
-      [postId]: alreadyReacted
-        ? currentUserReactions.filter((e) => e !== emoji)
-        : [...currentUserReactions, emoji],
-    }));
-
+  // מעדכן אימוג'י אחד בפוסט: הספירה שלו, והאם הוא מסומן אצלי
+  const setPostReaction = (postId, emoji, count, isMine) =>
     setPosts((prev) =>
       prev.map((post) => {
         if (post.id !== postId) return post;
-        const currentCount = post.reactions?.[emoji] || 0;
+        const others = (post.my_reactions || []).filter((e) => e !== emoji);
         return {
           ...post,
-          reactions: {
-            ...(post.reactions || {}),
-            [emoji]: alreadyReacted ? Math.max(0, currentCount - 1) : currentCount + 1,
-          },
+          reactions: { ...(post.reactions || {}), [emoji]: count },
+          my_reactions: isMine ? [...others, emoji] : others,
         };
       })
     );
+
+  // לחיצה על אימוג'י: מתעדכן מיד במסך, נשמר בשרת, וחוזר למצב הקודם אם השמירה נכשלה
+  const handleToggleReaction = async (post, emoji) => {
+    const key = `${post.id}-${emoji}`;
+    if (savingReactions.current.has(key)) return;
+    savingReactions.current.add(key);
+
+    const count = post.reactions?.[emoji] || 0;
+    const isMine = (post.my_reactions || []).includes(emoji);
+    setReactionErrorPostId(null);
+    setPostReaction(post.id, emoji, isMine ? Math.max(0, count - 1) : count + 1, !isMine);
+
+    try {
+      const saved = isMine
+        ? await removePostReaction(post.id, emoji)
+        : await addPostReaction(post.id, emoji);
+      setPostReaction(
+        post.id,
+        emoji,
+        saved.reactions[emoji] || 0,
+        saved.my_reactions.includes(emoji)
+      );
+    } catch {
+      setPostReaction(post.id, emoji, count, isMine);
+      setReactionErrorPostId(post.id);
+    } finally {
+      savingReactions.current.delete(key);
+    }
   };
+
   // הוספת תגובה לפוסט קיים
   const handleAddComment = (e, postId) => {
     e.preventDefault();
@@ -545,32 +573,6 @@ export default function App() {
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
   };
 
-    // הוספה או הסרה של תגובת אימוג'י לפוסט
-  const handleReactionClick = (postId, emoji) => {
-    const key = `${postId}-${emoji}`;
-    const alreadyReacted = !!userReactions[key];
-
-    setUserReactions((prev) => ({
-      ...prev,
-      [key]: !alreadyReacted,
-    }));
-
-    setPosts((prev) =>
-      prev.map((post) => {
-        if (post.id !== postId) return post;
-        const currentCount = post.reactions?.[emoji] || 0;
-        return {
-          ...post,
-          reactions: {
-            ...post.reactions,
-            [emoji]: alreadyReacted ? Math.max(0, currentCount - 1) : currentCount + 1,
-          },
-        };
-      })
-    );
-  };
-
-  
   // סינון חיפוש ת
   const normalizeText = (text) => text.toLowerCase().replace(/[@._\s]/g, '');
 
@@ -1077,7 +1079,7 @@ export default function App() {
              {/* פיד הפוסטים */}
             <div className="feed-list">
               {posts.map((post) => {
-                const myPostReactions = userReactions[post.id] || [];
+                const myPostReactions = post.my_reactions || [];
                 const isMenuOpen = openCommentPostId === post.id;
                 const postText = post.content?.summary || post.summary || post.body || '';
                 const postPlatform = post.profile?.platform || post.platform;
@@ -1122,7 +1124,7 @@ export default function App() {
                                 type="button"
                                 className={`emoji-btn ${isActive ? 'active' : ''}`}
                                 aria-pressed={isActive}
-                                onClick={() => handleToggleReaction(post.id, emoji)}
+                                onClick={() => handleToggleReaction(post, emoji)}
                               >
                                 {emoji} {count}
                               </button>
@@ -1138,6 +1140,10 @@ export default function App() {
                           {isMenuOpen ? 'סגור ✕' : '+ הוספת תגובה תומכת'}
                         </button>
                       </div>
+
+                    {reactionErrorPostId === post.id && (
+                      <p className="error-text" role="alert">האימוג'י לא נשמר. נסי שוב.</p>
+                    )}
 
                     {/* תפריט התגובות הקבועות */}
                     {isMenuOpen && (
