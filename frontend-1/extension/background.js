@@ -83,14 +83,17 @@ async function login(email, password) {
 }
 
 // הרשמה: יוצרים חשבון חדש ב-Supabase (אותו חשבון שעובד גם באפליקציה)
-async function signup(email, password) {
+// מייל ההורה (רשות) נשמר ב-metadata של המשתמשת, בדיוק כמו בהרשמה באתר (src/AuthPage.jsx)
+async function signup(email, password, parentEmail) {
+  const body = { email, password };
+  if (parentEmail) body.data = { parent_email: parentEmail };
   const response = await fetch(`${CONFIG.SUPABASE_URL}/auth/v1/signup`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       apikey: CONFIG.SUPABASE_PUBLISHABLE_KEY
     },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify(body)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -193,7 +196,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "BLOCKME_SIGNUP") {
-    signup(message.email, message.password)
+    signup(message.email, message.password, message.parentEmail)
       .then((r) => sendResponse({ ok: true, email: r.session?.email || "", needsConfirm: r.needsConfirm }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

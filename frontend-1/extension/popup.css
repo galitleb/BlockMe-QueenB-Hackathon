@@ -131,6 +131,18 @@ button {
   direction: ltr;
   text-align: left;
 }
+.parent-email-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field-hint {
+  margin: 0;
+  padding: 0 14px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
 input::placeholder {
   color: var(--ink-muted);
   opacity: 1;
@@ -279,6 +291,12 @@ input::placeholder {
 }
 .card:has(#page-status:empty) {
   display: none;
+}
+
+.version {
+  color: var(--ink-muted);
+  font-size: 11px;
+  text-align: center;
 }
 
 /* Opened in a full tab, right after installing */

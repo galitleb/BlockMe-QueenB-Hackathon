@@ -14,6 +14,8 @@ const loginCard = document.getElementById("login-card");
 const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email-input");
 const passwordInput = document.getElementById("password-input");
+const parentEmailGroup = document.getElementById("parent-email-group");
+const parentEmailInput = document.getElementById("parent-email-input");
 const loginError = document.getElementById("login-error");
 const loginTitle = document.getElementById("login-title");
 // const loginHint = document.getElementById("login-hint");
@@ -67,7 +69,17 @@ function setSignupMode(on) {
   loginTitle.innerText = on ? "Block4Me הרשמה" : "Block4Me התחברות";
   loginSubmit.innerText = on ? "הרשמה" : "התחברות";
   passwordInput.autocomplete = on ? "new-password" : "current-password";
+  parentEmailGroup.classList.toggle("hidden", !on);
+  parentEmailInput.disabled = !on;
   toggleSignupBtn.innerText = on ? "כבר יש לך חשבון? להתחברות" : "אין לך חשבון? להרשמה";
+}
+
+// אותן הודעות שגיאה כמו בהרשמה באתר (src/AuthPage.jsx)
+function signupErrorText(error = "") {
+  const msg = error.toLowerCase();
+  if (msg.includes("user already registered")) return "כבר קיים חשבון עם כתובת האימייל הזו.";
+  if (msg.includes("password")) return "הסיסמה חייבת להכיל לפחות 6 תווים.";
+  return "אירעה שגיאה, נסי שוב.";
 }
 
 toggleSignupBtn.addEventListener("click", () => setSignupMode(!isSignupMode));
@@ -81,17 +93,21 @@ loginForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  const response = await sendToBackground({
+  const message = {
     type: isSignupMode ? "BLOCKME_SIGNUP" : "BLOCKME_LOGIN",
     email: emailInput.value.trim(),
     password: passwordInput.value
-  });
+  };
+  if (isSignupMode) message.parentEmail = parentEmailInput.value.trim();
+
+  const response = await sendToBackground(message);
   if (!response || !response.ok) {
     loginError.innerText = isSignupMode
-      ? `ההרשמה נכשלה: ${response?.error || "נסי שוב"}`
+      ? signupErrorText(response?.error)
       : "ההתחברות נכשלה. בדקי את האימייל והסיסמה.";
     return;
   }
+  parentEmailInput.value = "";
   if (response.needsConfirm) {
     setSignupMode(false);
     loginError.innerText = "נשלח אלייך מייל לאישור. אחרי האישור אפשר להתחבר כאן.";
@@ -314,6 +330,8 @@ blockForm.addEventListener("submit", async (e) => {
 // scanBtn.addEventListener("click", async () => {
 //   await refreshPageStatus(true);
 // });
+
+document.getElementById("version").innerText = `גרסה ${chrome.runtime.getManifest().version}`;
 
 (async function initPopup() {
   const session = await sendToBackground({ type: "BLOCKME_GET_SESSION" });

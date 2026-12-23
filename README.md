@@ -8,6 +8,14 @@ Hides harmful messages in Instagram DMs, lets the user report and block, and sav
 2. Click **Load unpacked** and choose this folder.
 3. A login tab opens. Log in with your BlockMe account, or click **אין לך חשבון? להרשמה** to sign up. It is the same account as the app.
 
+## Every change needs a new version
+
+Whenever anything in `frontend-1/extension/` changes:
+
+1. Raise `version` in `manifest.json` (last number for a fix, middle number for a new feature). The popup shows it at the bottom (**גרסה**), read from the manifest, so you can tell which build is loaded.
+2. Run `npm run pack-extension` in `frontend-1/` to rebuild the zip that the website offers for download.
+3. Open `chrome://extensions`, click the reload icon on Block4Me, and refresh the Instagram tab.
+
 ## Which server it talks to
 
 In `background.js`:

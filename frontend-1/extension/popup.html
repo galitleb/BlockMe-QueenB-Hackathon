@@ -20,6 +20,11 @@
       <form id="login-form" class="login-form">
         <input id="email-input" type="email" placeholder="אימייל" autocomplete="email" required />
         <input id="password-input" type="password" placeholder="סיסמה" autocomplete="current-password" required />
+        <!-- מייל הורה: רק בהרשמה, רשות. disabled כדי שערך לא תקין לא יחסום התחברות -->
+        <div id="parent-email-group" class="parent-email-group hidden">
+          <input id="parent-email-input" type="email" placeholder="מייל הורה / איש קשר (אופציונלי)" aria-label="מייל הורה / איש קשר (אופציונלי)" aria-describedby="parent-email-hint" autocomplete="off" disabled />
+          <p id="parent-email-hint" class="field-hint">תרצי שהמייל הזה יקבל התראה אם יזוהו הודעות חמורות או פוגעניות בחשבון? השדה הוא רשות בלבד.</p>
+        </div>
         <button id="login-submit" type="submit" class="primary-btn">התחברות</button>
       </form>
       <p id="login-error" class="error-text"></p>
@@ -51,6 +56,9 @@
       </form>
       <ul id="blocked-list" class="blocked-list"></ul>
     </section>
+
+    <!-- מספר הגרסה נקרא מ-manifest.json ב-popup.js -->
+    <footer id="version" class="version"></footer>
   </div>
   <!-- Shown only when this page opens in a full tab (right after installing) -->
   <img class="tab-art" src="hero.svg" alt="" />
