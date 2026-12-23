@@ -3,8 +3,12 @@
 The Chrome extension sends messages here, and we pass them to
 Data 1's detection service. See api-contract.md, section 4.5.
 
-If DETECTION_URL is not set, we return random answers instead,
-so the extension can be tested before the model is connected.
+Which model answers is chosen in .env:
+  DETECTION_PROVIDER=openai  -> an OpenAI model (see openai_detect.py)
+  anything else, or not set  -> Data 1's model at DETECTION_URL
+
+If Data 1's model is chosen and DETECTION_URL is not set, we return random
+answers instead, so the extension can be tested before the model is connected.
 """
 import os
 import random
@@ -16,11 +20,21 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from routers.openai_detect import openai_results
+
 load_dotenv()
+
+# "openai" or "local" (Data 1's model). The default is Data 1's model.
+DETECTION_PROVIDER = os.getenv("DETECTION_PROVIDER", "local").lower()
 
 # Where Data 1's detection service runs, for example http://localhost:8001
 DETECTION_URL = os.getenv("DETECTION_URL")
-if not DETECTION_URL:
+
+if DETECTION_PROVIDER == "openai":
+    print("/api/detect uses OpenAI.")
+    if not os.getenv("OPENAI_API_KEY"):
+        print("WARNING: OPENAI_API_KEY is not set. /api/detect will return 503.")
+elif not DETECTION_URL:
     print("WARNING: DETECTION_URL is not set. /api/detect returns RANDOM answers.")
 router = APIRouter()
 
@@ -62,6 +76,15 @@ def fake_results(req: DetectRequest):
 
 @router.post("/api/detect")
 async def detect(req: DetectRequest):
+    # OpenAI was chosen in .env
+    if DETECTION_PROVIDER == "openai":
+        try:
+            return await openai_results(req.messages)
+        except Exception as error:
+            # Print the reason for us, but don't send it to the extension
+            print(f"OpenAI detection failed: {error!r}")
+            return JSONResponse(status_code=503, content={"error": "Detection service is not available"})
+
     # No model yet: answer with random results
     if not DETECTION_URL:
         return fake_results(req)
