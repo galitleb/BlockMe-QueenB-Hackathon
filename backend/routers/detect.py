@@ -16,10 +16,11 @@ from typing import Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from auth import get_current_user
 from routers.openai_detect import openai_results
 
 load_dotenv()
@@ -75,7 +76,7 @@ def fake_results(req: DetectRequest):
 # ---------- The endpoint ----------
 
 @router.post("/api/detect")
-async def detect(req: DetectRequest):
+async def detect(req: DetectRequest, current_user=Depends(get_current_user)):
     # OpenAI was chosen in .env
     if DETECTION_PROVIDER == "openai":
         try:
