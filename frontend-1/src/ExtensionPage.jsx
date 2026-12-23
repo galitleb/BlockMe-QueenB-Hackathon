@@ -1,4 +1,4 @@
-import { ExtensionArt, Icon } from './Art';
+import { Icon } from './Art';
 
 // קובץ התוסף להורדה (נוצר עם npm run pack-extension).
 // כשהתוסף יעלה ל-Chrome Web Store, מחליפים כאן לקישור של החנות
@@ -64,24 +64,21 @@ const STEPS = [
 
 export default function ExtensionPage() {
   return (
-    <div className="page split-page">
-      <div className="page-intro">
-        <h2>התוסף לכרום</h2>
-        <p className="card-subtitle">
-          התוסף של Block4Me שומר עלייך בהודעות הפרטיות באינסטגרם, בזמן שאת גולשת.
-        </p>
+    <div className="extension-page">
+      <section className="hero">
+        <h1>
+          תוסף לכרום - <span className="accent-word">שומרות עלייך בזמן אמת</span>
+        </h1>
         <a className="submit-btn download-btn" href={EXTENSION_URL} download>
           <Icon name="download" />
           הורדת התוסף
         </a>
-        <p className="download-note">חינם, לדפדפן כרום במחשב</p>
-        <div className="shot intro-shot"><ExtensionArt /></div>
-      </div>
+      </section>
 
-      <div className="extension-info">
-        <section>
-          <h3>מה התוסף עושה?</h3>
-          <ul className="info-list">
+      <div className="extension-panels">
+        <section className="extension-panel tone-pink">
+          <h2>מה התוסף עושה?</h2>
+          <ul className="info-list feature-boxes">
             {FEATURES.map((feature) => (
               <li key={feature.title}>
                 <span className="avatar-disc"><Icon name={feature.icon} /></span>
@@ -94,8 +91,8 @@ export default function ExtensionPage() {
           </ul>
         </section>
 
-        <section>
-          <h3>איך מתקינים?</h3>
+        <section className="extension-panel tone-lilac">
+          <h2>איך מתקינים?</h2>
           <ol className="info-list">
             {STEPS.map((step, index) => (
               <li key={step.title}>
@@ -107,14 +104,6 @@ export default function ExtensionPage() {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section className="privacy-note">
-          <h3>מה קורה עם ההודעות שלי?</h3>
-          <p>
-            כדי לזהות פגיעה, הטקסט של ההודעות שמגיעות אלייך נשלח לשרת של Block4Me ונבדק בעזרת שירות
-            בינה מלאכותית של OpenAI.
-          </p>
         </section>
       </div>
     </div>

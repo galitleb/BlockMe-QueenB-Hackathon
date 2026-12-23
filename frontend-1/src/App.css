@@ -348,6 +348,7 @@ h1, h2, h3, p {
 
 .app-wrapper.dark .feature-card,
 .app-wrapper.dark .stat-card,
+.app-wrapper.dark .extension-panel,
 .app-wrapper.dark .intro-shot,
 .app-wrapper.dark .hero-media {
   filter: brightness(0.88);
@@ -1141,21 +1142,36 @@ input[type='file'].form-input {
   text-decoration: none;
 }
 
-.download-note {
-  margin-top: 10px;
-  color: var(--ink-muted);
-  font-size: 13px;
+.extension-page {
+  max-width: 1040px;
+  margin-inline: auto;
 }
 
-.extension-info {
+.extension-panels {
   display: grid;
-  gap: 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
 
-.extension-info h3 {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.3;
+/* The panels stay light in dark mode, like the home cards, so their colors are fixed */
+.extension-panel {
+  --ink: #0d0c22;
+  --ink-soft: #4a495c;
+  --accent-text: #cf2f6e;
+  --pink-tint: #ffffff;
+  --surface-muted: #ffffff;
+  display: flex;
+  flex-direction: column;
+  padding: 32px;
+  border-radius: var(--r-xl);
+  background: var(--tone);
+  color: var(--ink);
+}
+
+.extension-panel h2 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .info-list {
@@ -1185,12 +1201,29 @@ input[type='file'].form-input {
   font-weight: 600;
 }
 
-.info-list p,
-.privacy-note p {
+.info-list p {
   max-width: 60ch;
   margin-top: 4px;
   color: var(--ink-soft);
   font-size: 15px;
+}
+
+/* Equal boxes that fill the panel, so three features match the height of five steps */
+.info-list.feature-boxes {
+  flex: 1;
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+.feature-boxes li {
+  align-items: center;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: #ffffff;
+}
+
+.feature-boxes .avatar-disc {
+  background: var(--tone);
 }
 
 .info-list code {
@@ -1200,12 +1233,6 @@ input[type='file'].form-input {
   color: var(--ink);
   font-size: 14px;
   white-space: nowrap;
-}
-
-.privacy-note {
-  padding: 24px;
-  border-radius: var(--r-lg);
-  background: var(--surface-tab);
 }
 
 /* Sign in */
@@ -1277,6 +1304,10 @@ input[type='file'].form-input {
 
   .intro-shot {
     display: none;
+  }
+
+  .extension-panels {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
