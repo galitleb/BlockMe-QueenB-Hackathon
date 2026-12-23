@@ -1,0 +1,12 @@
+@font-face {
+  font-family: "Mona Sans";
+  font-weight: 200 900;
+  src: url("../public/mona-sans-latin-wdth-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+@font-face {
+  font-family: "Heebo";
+  font-weight: 100 900;
+  src: url("../public/heebo-hebrew-wght-normal.woff2") format("woff2");
+  unicode-range: U+0590-05FF, U+200C-2010;
+}
