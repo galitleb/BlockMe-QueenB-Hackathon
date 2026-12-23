@@ -901,7 +901,8 @@ useEffect(() => {
         )}
 
         {activeTab === 'report' && (
-          <div className="page split-page">
+          <div className={isSubmitted ? 'page' : 'page split-page'}>
+            {!isSubmitted && (
             <div className="page-intro">
             <h2>דיווח ידני על משתמש פוגעני</h2>
             <p className="card-subtitle">
@@ -909,36 +910,26 @@ useEffect(() => {
             </p>
             <div className="shot intro-shot"><ReportArt /></div>
             </div>
+            )}
 
             {isSubmitted ? (
               <div className="success-box">
-                <div className="success-heart">💜</div>
-                <h3>תודה על הדיווח!</h3>
+                <h3>תודה על הדיווח 🩷</h3>
                 <p className="success-lede">
                   עזרת לעוד מישהי להישמר ולהרגיש בטוחה יותר ברשת.
                 </p>
 
                 <p className="success-details">
-                  דיווחת על הפרופיל ({platform}):
+                  דיווחת על:
                   <br />
                   <span dir="ltr" className="success-link">
                     {profileLink}
                   </span>
-                  <br />
-                  קטגוריות:{' '}
-                  <strong>
-                    {(lastReportedData?.categories || [])
-                      .map((label) =>
-                        label === 'אחר' && otherCategory.trim() ? `אחר (${otherCategory.trim()})` : label
-                      )
-                      .join(', ')}
-                  </strong>
-                  {' '}| מצב: {isAnonymous ? 'אנונימי (זהותך מוסתרת)' : 'מזוהה'}.
                 </p>
 
                 <div className="auto-post-box">
                   <p className="auto-post-question">
-                    <strong> תרצי להעלות פוסט אנונימי לקהילה על הדיווח כדי להזהיר אחרות?</strong>
+                    <strong>תרצי להעלות פוסט לקהילה על הדיווח כדי להזהיר אחרות?</strong>
                   </p>
 
                   {apiError && <p className="error-text">{apiError}</p>}

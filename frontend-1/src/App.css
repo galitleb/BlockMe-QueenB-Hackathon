@@ -644,9 +644,9 @@ input[type='file'].form-input {
 }
 
 .success-box {
-  padding: 40px 32px;
-  border-radius: var(--r-xl);
-  background: var(--pink-tint);
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 40px 0;
   text-align: center;
 }
 
@@ -656,12 +656,7 @@ input[type='file'].form-input {
   font-size: 15px;
 }
 
-.success-heart {
-  margin-top: 0;
-}
-
 .success-box h3 {
-  margin-top: 8px;
   font-size: 22px;
   line-height: 1.25;
 }
