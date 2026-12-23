@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
 import AuthPage from './AuthPage';
+import ExtensionPage from './ExtensionPage';
 import { ReportArt, SearchArt, CommunityArt, ExtensionArt, Icon } from './Art';
 import {
   getComplaintTypes,
@@ -39,15 +40,12 @@ const isSameProfile = (a, b) =>
 
 const INITIAL_COMMUNITY_POSTS = [];
 
-// קובץ התוסף להורדה (נוצר עם npm run pack-extension).
-// כשהתוסף יעלה ל-Chrome Web Store, מחליפים כאן לקישור של החנות
-const EXTENSION_URL = '/blockme-extension.zip';
-
 const NAV_ITEMS = [
   { id: 'home', label: 'דף הבית' },
   { id: 'report', label: 'דיווח' },
   { id: 'search', label: 'חיפוש פרופיל' },
   { id: 'community', label: 'פוסטים' },
+  { id: 'extension', label: 'תוסף' },
   { id: 'profile', label: 'פרופיל' },
 ];
 
@@ -61,7 +59,7 @@ const getPostTemplate = (post) =>
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const VALID_TABS = ['home', 'report', 'search', 'community', 'profile'];
+  const VALID_TABS = ['home', 'report', 'search', 'community', 'extension', 'profile'];
 
 const getTabFromUrl = () => {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -806,16 +804,16 @@ useEffect(() => {
                 <div className="feature-art"><CommunityArt /></div>
               </div>
 
-              <a className="feature-card tone-lilac" href={EXTENSION_URL} download>
+              <div className="feature-card tone-lilac" {...cardButtonProps(undefined, () => openTab('extension'))}>
                 <div className="feature-copy">
                   <strong>ליווי בטוח בגלישה</strong>
                   <p>
                     תוסף כרום שמזהה שיחות פוגעניות, מקפיץ התראות ומסתיר משתמשים שבחרת לחסום.
                   </p>
-                  <span className="feature-go"><Icon name="download" /></span>
+                  <span className="feature-go"><Icon name="go" /></span>
                 </div>
                 <div className="feature-art"><ExtensionArt /></div>
-              </a>
+              </div>
             </div>
 
             <section className="closing-band">
@@ -1316,6 +1314,8 @@ useEffect(() => {
             </div>
           </div>
         )}
+
+        {activeTab === 'extension' && <ExtensionPage />}
 
        {activeTab === 'profile' && (
         <div className="page">

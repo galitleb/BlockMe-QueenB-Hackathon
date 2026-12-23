@@ -475,7 +475,7 @@ function showBlockPrompt(username, reason = "report") {
 
   const badge = document.createElement("div");
   badge.className = "blockme-wordmark";
-  badge.textContent = "BlockMe";
+  badge.textContent = "Block4Me";
 
   const title = document.createElement("div");
   title.className = "blockme-prompt-title";
@@ -488,7 +488,7 @@ function showBlockPrompt(username, reason = "report") {
   nameEl.textContent = `@${clean}`;
   text.appendChild(nameEl);
   text.appendChild(document.createTextNode(
-    reason === "severe" ? " נחסם ב-BlockMe וההודעות שלו הוסתרו." : " דווח וההודעות שלו הוסתרו."
+    reason === "severe" ? " נחסם ב-Block4Me וההודעות שלו הוסתרו." : " דווח וההודעות שלו הוסתרו."
   ));
 
   const question = document.createElement("div");

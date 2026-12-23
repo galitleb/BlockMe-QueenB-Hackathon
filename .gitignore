@@ -9,6 +9,4 @@ __pycache__/
 /model_out_v5
 /node_modules
 
-# the model inside the extension (over the 100 MB GitHub limit; share it as a ZIP)
 dist/
-blockme-extension.zip
