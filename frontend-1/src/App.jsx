@@ -12,6 +12,7 @@ import {
   createReport,
   uploadReportEvidence,
   searchProfiles,
+  getProfileDetails,
   getCommentOptions,
   getPosts,
   createPost,
@@ -60,17 +61,40 @@ const getPostTemplate = (post) =>
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [activeTab, setActiveTab] = useState(
-    () => localStorage.getItem('activeTab') || 'home'
-  );
+  const VALID_TABS = ['home', 'report', 'search', 'community', 'profile'];
+
+const getTabFromUrl = () => {
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  return VALID_TABS.includes(path) ? path : null;
+};
+
+const [activeTab, setActiveTab] = useState(
+  () => getTabFromUrl() || localStorage.getItem('activeTab') || 'home'
+);
+
+useEffect(() => {
+  localStorage.setItem('activeTab', activeTab);
+  const targetPath = `/${activeTab}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ tab: activeTab }, '', targetPath);
+    }
+  }, [activeTab]);
 
   useEffect(() => {
-    localStorage.setItem('activeTab', activeTab);
-  }, [activeTab]);
+    const handlePopState = () => {
+      const tabFromUrl = getTabFromUrl();
+      if (tabFromUrl) {
+        setActiveTab(tabFromUrl);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const [reportedProfiles, setReportedProfiles] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [profileDetailsById, setProfileDetailsById] = useState({});
   const [platform, setPlatform] = useState('Instagram');
   const [profileLink, setProfileLink] = useState('');
   const [selectedCategories, setSelectedCategories] = useState(['harassment']);
@@ -181,24 +205,41 @@ export default function App() {
       setSearchError('');
       setIsSearching(true);
       try {
-        const results = await searchProfiles(username, 'instagram');
-        setReportedProfiles(
-          (results || []).map((p) => ({
-            id: p.id,
-            username: p.username,
-            platform: p.platform,
-            reportsCount: p.reports_count ?? 0,
-            complaintTypes: p.complaint_types || [],
-          }))
-        );
-      } catch (err) {
-        setSearchError(err.message || 'שגיאה בחיפוש פרופיל');
-      } finally {
-        setIsSearching(false);
-      }
-    };
+          const results = await searchProfiles(username, 'instagram');
+          const list = results || [];
 
-  const handleToggleBlock = async (profile) => {
+          const detailsList = await Promise.allSettled(
+            list.map((p) => getProfileDetails(p.id))
+          );
+
+          setReportedProfiles(
+            list.map((p, idx) => {
+              const detail =
+                detailsList[idx]?.status === 'fulfilled' ? detailsList[idx].value : null;
+              const breakdown = Array.isArray(detail?.complaint_types)
+                ? detail.complaint_types
+                : [];
+
+              return {
+                id: p.id,
+                username: p.username,
+                platform: p.platform,
+                reportsCount: detail?.reports_count ?? p.reports_count ?? 0,
+                complaintTypes: p.complaint_types || [],
+                complaintBreakdown: breakdown,
+              };
+            })
+          );
+        } catch (err) {
+          setSearchError(err.message || 'שגיאה בחיפוש פרופיל');
+        } finally {
+          setIsSearching(false);
+        }
+      };
+    
+
+
+    const handleToggleBlock = async (profile) => {
     const rawUsername = usernameFrom(profile.username);
     const existing = blockedProfiles.find((b) => isSameProfile(b, profile));
 
@@ -295,6 +336,54 @@ export default function App() {
 
   //  נתוני קהילה 
   const [posts, setPosts] = useState([]);
+  const suggestedProfiles = Array.from(
+      posts
+        .filter((p) => p.profile?.username)
+        .reduce((map, p) => {
+          const uname = usernameFrom(p.profile.username);
+          if (!map.has(uname)) {
+            map.set(uname, {
+              id: p.profile.id || uname,
+              username: uname,
+              platform: p.profile.platform || 'instagram',
+              reportsCount: null, // לא מוצג כשאין ספירה מהחיפוש
+              complaintTypes: [],
+            });
+          }
+          return map;
+        }, new Map())
+        .values()
+    ).slice(0, 4);
+
+  useEffect(() => {
+    const missing = suggestedProfiles.filter(
+      (p) => p.username && !profileDetailsById[p.username]
+    );
+    if (missing.length === 0) return;
+
+    Promise.allSettled(
+      missing.map(async (p) => {
+        if (p.id && p.id !== p.username) {
+          return getProfileDetails(p.id);
+        }
+        const found = await searchProfiles(p.username, p.platform || 'instagram');
+        const match = Array.isArray(found) ? found[0] : null;
+        if (!match?.id) return null;
+        return getProfileDetails(match.id);
+      })
+    ).then((res) => {
+      setProfileDetailsById((prev) => {
+        const next = { ...prev };
+        res.forEach((item, idx) => {
+          next[missing[idx].username] =
+            item.status === 'fulfilled' && item.value ? item.value : {};
+        });
+        return next;
+      });
+    });
+  }, [suggestedProfiles, profileDetailsById]);
+  
+
   const [postTemplate, setPostTemplate] = useState('אזהרה');
   const [postPlatform, setPostPlatform] = useState('Instagram');
   const [postTargetLink, setPostTargetLink] = useState('');
@@ -627,7 +716,7 @@ export default function App() {
             {/* סרגל עליון */}
             <header className="top-header">
               <div className="header-inner">
-                <h1 className="logo-title" dir="ltr">BlockMe</h1>
+                <h1 className="logo-title" dir="ltr">Block4Me</h1>
 
                 {session && (
                   <nav className="nav-bar">
@@ -729,7 +818,7 @@ export default function App() {
             </div>
 
             <section className="closing-band">
-              <p>BlockMe הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.</p>
+              <p>Block4Me הוא המרחב הבטוח שלך לגלישה רגועה יותר ברשתות החברתיות.</p>
             </section>
           </div>
         )}
@@ -935,9 +1024,13 @@ export default function App() {
             </form>
 
             {/* תוצאות החיפוש */}
-            {activeSearch && (
-              <div className="search-results-header">
-                <h3>{`תוצאות עבור "${activeSearch}"`}</h3>
+            <div className="search-results-header">
+              <h3>
+                {activeSearch
+                  ? `תוצאות עבור "${activeSearch}"`
+                  : 'פרופילים שדווחו לאחרונה בקהילה'}
+              </h3>
+              {activeSearch && (
                 <button
                   type="button"
                   className="clear-search-btn"
@@ -949,31 +1042,40 @@ export default function App() {
                 >
                   נקה חיפוש
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             {activeSearch && searchError && <p className="error-text search-error">{searchError}</p>}
 
             <div className="results-grid">
               {(() => {
-                if (!activeSearch) return null;
-                if (isSearching) return <div className="empty-note">טוען...</div>;
+                if (activeSearch && isSearching) return <div className="empty-note">טוען...</div>;
 
-                if (reportedProfiles.length === 0) {
-                  // בשגיאה לא מציגים "לא נמצאו דיווחים", כי לא באמת בדקנו
-                  if (searchError) return null;
+                const listToShow = activeSearch ? reportedProfiles : suggestedProfiles;
+
+                if (listToShow.length === 0) {
+                  if (activeSearch && searchError) return null;
                   return (
                     <div className="empty-note">
-                      לא נמצאו דיווחים על הפרופיל הזה במאגר.
+                      {activeSearch
+                        ? 'לא נמצאו דיווחים על הפרופיל הזה במאגר.'
+                        : 'אין כרגע פרופילים מוצעים — הקלידי שם משתמש כדי לחפש במאגר.'}
                     </div>
                   );
                 }
 
-                return reportedProfiles.map((profile) => {
+                 return listToShow.map((profile) => {
                   const cleanHandle = profile.username.startsWith('@')
                     ? profile.username
                     : `@${profile.username}`;
-
                   const isBlocked = blockedProfiles.some((b) => isSameProfile(b, profile));
+                  const detail = profileDetailsById[profile.username];
+                  const totalReports = profile.reportsCount ?? detail?.reports_count ?? null;
+                  const breakdown =
+                    profile.complaintBreakdown?.length > 0
+                      ? profile.complaintBreakdown
+                      : Array.isArray(detail?.complaint_types)
+                        ? detail.complaint_types
+                        : [];
 
                   return (
                     <div key={profile.id} className="search-result-card">
@@ -981,19 +1083,30 @@ export default function App() {
                       <div className="result-info">
                         <strong><bdi dir="ltr">{cleanHandle}</bdi></strong>
                         <div className="post-meta">
-                          <bdi>{profile.platform}</bdi> • <bdi>{profile.reportsCount} דיווחים</bdi>
+                          <bdi>{profile.platform}</bdi>
+                          {totalReports !== null && (
+                            <> • <bdi>{totalReports} דיווחים</bdi></>
+                          )}
                         </div>
-                        {profile.complaintTypes.length > 0 && (
+                        {breakdown.length > 0 && (
                           <div className="search-categories-row">
-                            {profile.complaintTypes.map((type) => (
-                              <span key={type} className="count-chip has-reports">
-                                {categoryOptions.find((c) => c.id === type)?.label || type}
-                              </span>
-                            ))}
+                            {breakdown.map((item) => {
+                              const typeId = typeof item === 'string' ? item : item.type;
+                              const label =
+                                categoryOptions.find((c) => c.id === typeId)?.label || typeId;
+                              const count =
+                                typeof item === 'object' && item.count != null
+                                  ? `: ${item.count}`
+                                  : '';
+                              return (
+                                <span key={typeId} className="count-chip has-reports">
+                                  {label}{count}
+                                </span>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
-
                       <button
                         type="button"
                         className={`block-btn ${isBlocked ? 'blocked' : ''}`}
@@ -1004,6 +1117,7 @@ export default function App() {
                     </div>
                   );
                 });
+
               })()}
             </div>
           </div>
