@@ -6,7 +6,9 @@ const REPORTS_STORAGE_KEY = "blockme_reports";
 const REPORTED_USERS_KEY = "blockme_reported_users";
 const PENDING_BLOCK_KEY = "blockme_pending_block";
 const SESSION_KEY = "blockme_session";
-const UNBLOCKED_USERS_KEY = "blockme_unblocked_users";
+const HANDLED_MESSAGES_KEY = "blockme_handled_messages";
+const BLOCKED_IDS_KEY = "blockme_blocked_ids"; // the list as it was on the server last time
+const BLOCKLIST_SYNC_MS = 60000;
 const PLATFORM = "instagram";
 
 // מצב בדיקה: כל הודעה מהצד השני מוסתרת עם כפתור "דווח", גם בלי המודל.
@@ -148,20 +150,69 @@ function getDetection(text = "") {
   return detectionResults.get(text.slice(0, MAX_DETECT_TEXT)) || null;
 }
 
-const autoBlockedUsers = new Set(); // כדי לא לחסום ולהקפיץ חלון פעמיים לאותו משתמש
+// Severe messages that already caused a block: hash -> how many copies were in the chat.
+// After she unblocks someone the old message is still there and must not block again,
+// but every new severe message does, even one with the same words
+let handledSevere = {};
+const reviewedAt = new Map(); // user -> when she unblocked them or chose to show their chat
+const REVIEW_GRACE_MS = 5000;  // severe messages found right after that are old ones
+const MAX_HANDLED = 500;
 
-// חומרה 3: חוסמים אוטומטית ומציעים לחסום גם באינסטגרם
-async function autoBlockUser(username) {
-  const clean = String(username || "").trim().replace(/^@+/, "").toLowerCase();
-  if (!clean || autoBlockedUsers.has(clean)) return;
-  autoBlockedUsers.add(clean);
+// Only a hash is saved, never the message text
+function hashSevere(username, text) {
+  let hash = 5381;
+  for (const ch of `${username}\n${text}`) hash = (hash * 33 + ch.codePointAt(0)) >>> 0;
+  return hash.toString(36);
+}
 
-  // She unblocked this user before, so respect her choice. The message itself stays hidden.
-  const stored = await chrome.storage.local.get(UNBLOCKED_USERS_KEY);
-  if ((stored[UNBLOCKED_USERS_KEY] || []).includes(clean)) return;
+async function loadHandledSevere() {
+  try {
+    const stored = await chrome.storage.local.get(HANDLED_MESSAGES_KEY);
+    handledSevere = stored[HANDLED_MESSAGES_KEY] || {};
+  } catch (_err) {
+    handledSevere = {};
+  }
+}
 
-  addToBlocklist(clean).catch(() => {});
+// Marks the message as handled. Returns true only if it is new and should block its sender
+function isNewSevereMessage(element, username, text) {
+  if (!element) return false;
+  const key = hashSevere(username, text);
+  element.setAttribute("data-blockme-severe", key);
+  const copies = document.querySelectorAll(`[data-blockme-severe="${key}"]`).length;
+  if (copies <= (handledSevere[key] || 0)) return false;
+
+  handledSevere = Object.fromEntries(
+    [...Object.entries(handledSevere).filter(([k]) => k !== key), [key, copies]].slice(-MAX_HANDLED)
+  );
+  chrome.storage.local.set({ [HANDLED_MESSAGES_KEY]: handledSevere }).catch(() => {});
+  return Date.now() - (reviewedAt.get(username) || 0) > REVIEW_GRACE_MS;
+}
+
+// חומרה 3: אותן פעולות כמו לחיצה על "דווח", בלי לחיצה: חסימה, דיווח לשרת, הסתרת השיחה וחלון החסימה.
+// קורה בכל הודעה חדשה, גם אחרי ביטול חסימה
+async function autoReportUser(reportData) {
+  const clean = String(reportData.username || "").trim().replace(/^@+/, "").toLowerCase();
+  if (!clean) return;
+  overlayDismissedFor = ""; // a new block hides the chat again
+
+  // Block and hide right away. The report can take up to a minute when the server is asleep
   showBlockPrompt(clean, "severe");
+  await addToBlocklist(clean).catch(() => {});
+
+  const ok = await saveReportEntry(
+    { ...reportData, reportedAt: new Date().toISOString(), url: window.location.href },
+    { alreadyBlocked: true }
+  );
+  if (!ok) return; // the user stays blocked, but we do not say that a report was sent
+
+  reportedKeys.add(getReportKey(reportData));
+  // She may have unblocked the user while the report was on its way
+  if (!blockedUsers.some((u) => u.toLowerCase() === clean)) return;
+  const promptIsOpen = Boolean(document.getElementById("blockme-block-prompt"));
+  await markUserReported(clean);
+  if (promptIsOpen) showBlockPrompt(clean); // now it says that the report was sent
+  scheduleCheck();
 }
 
 // The shield above the block prompt. Decorative. Inline SVG, because an <img> near
@@ -237,12 +288,16 @@ function addWarningTag(element, username, text, detection) {
 chrome.storage.onChanged.addListener((changes, area) => {
   // Keep every open Instagram tab up to date with the saved lists
   if (area === "local" && changes[REPORTED_USERS_KEY]) reportedUsers = new Set(changes[REPORTED_USERS_KEY].newValue || []);
+  if (area === "local" && changes[HANDLED_MESSAGES_KEY]) handledSevere = changes[HANDLED_MESSAGES_KEY].newValue || {};
   if (area === "local" && changes[STORAGE_KEY] && !setBlockedUsers(changes[STORAGE_KEY].newValue)) scheduleCheck();
 
   if (area === "local" && changes[SESSION_KEY]) {
     notLoggedIn = !changes[SESSION_KEY].newValue;
     detectionPausedUntil = 0;
-    if (!notLoggedIn) scheduleCheck();
+    if (!notLoggedIn) {
+      scheduleCheck();
+      syncBlocklistFromServer();
+    }
   }
 });
 
@@ -262,6 +317,58 @@ async function loadBlockedUsers() {
   }
 
   blockedUsers = [];
+}
+
+// Brings the blocklist of the logged-in user from the server, so everyone on it is hidden here too,
+// including people she blocked in the web app or on another computer
+let syncingBlocklist = false;
+async function syncBlocklistFromServer() {
+  if (syncingBlocklist || !isMessagesPage()) return;
+  syncingBlocklist = true;
+  try {
+    const keys = [STORAGE_KEY, BLOCKED_IDS_KEY];
+    const before = await chrome.storage.local.get(keys);
+    const response = await callApi("/api/blocklist");
+    if (!response.ok || !Array.isArray(response.data)) return;
+
+    // The list changed here while we waited, so the answer may be old. The next sync will get it
+    const now = await chrome.storage.local.get(keys);
+    if (JSON.stringify(before) !== JSON.stringify(now)) return;
+
+    const clean = (u) => String(u || "").trim().replace(/^@+/, "").toLowerCase();
+    const local = (now[STORAGE_KEY] || []).map(clean).filter(Boolean);
+    const lastOnServer = now[BLOCKED_IDS_KEY] || {};
+    const ids = {};
+    response.data
+      .filter((item) => item.platform === PLATFORM && clean(item.username))
+      .forEach((item) => { ids[clean(item.username)] = item.profile_id; });
+
+    const next = Array.from(new Set([
+      // on the server, unless she just unblocked them here and the server does not know yet
+      ...Object.keys(ids).filter((u) => local.includes(u) || !(u in lastOnServer)),
+      // just blocked here and not on the server yet
+      ...local.filter((u) => !(u in lastOnServer))
+    ]));
+
+    const changes = {};
+    if ([...next].sort().join() !== [...local].sort().join()) changes[STORAGE_KEY] = next;
+    if (JSON.stringify(ids) !== JSON.stringify(lastOnServer)) changes[BLOCKED_IDS_KEY] = ids;
+    if (Object.keys(changes).length) await chrome.storage.local.set(changes); // onChanged updates the page
+  } catch (err) {
+    console.warn("BlockMe blocklist sync failed:", err.message);
+  } finally {
+    syncingBlocklist = false;
+  }
+}
+
+function startBlocklistSync() {
+  syncBlocklistFromServer();
+  setInterval(() => {
+    if (document.visibilityState === "visible") syncBlocklistFromServer();
+  }, BLOCKLIST_SYNC_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncBlocklistFromServer();
+  });
 }
 
 async function loadReportedUsers() {
@@ -312,10 +419,12 @@ function restoreBlockedMessages(shouldRestore) {
 
 // Saves the new block list, and shows the messages of anyone who is no longer on it
 function setBlockedUsers(users) {
+  const before = blockedUsers.map((u) => u.toLowerCase());
   blockedUsers = (Array.isArray(users) ? users : [])
     .map((u) => String(u).trim().replace(/^@+/, ""))
     .filter(Boolean);
   const stillBlocked = new Set(blockedUsers.map((u) => u.toLowerCase()));
+  before.filter((u) => !stillBlocked.has(u)).forEach((u) => reviewedAt.set(u, Date.now()));
   return restoreBlockedMessages((user) => !stillBlocked.has(user));
 }
 
@@ -421,7 +530,7 @@ function showBlockPrompt(username, reason = "report") {
   scheduleCheck(); // מסתירים מיד את כל ההודעות בשיחה, בלי לחכות לתשובה
 }
 
-async function saveReportEntry(reportPayload) {
+async function saveReportEntry(reportPayload, options = {}) {
   try {
     if (chrome?.storage?.local) {
       const stored = await chrome.storage.local.get(REPORTS_STORAGE_KEY);
@@ -433,11 +542,11 @@ async function saveReportEntry(reportPayload) {
     console.warn("BlockMe failed to save report locally:", err.message);
   }
 
-  return sendReportToServer(reportPayload);
+  return sendReportToServer(reportPayload, options);
 }
 
 // שליחת הדיווח לשרת בפורמט של POST /api/reports/auto (החוזה, סעיף 4.3)
-async function sendReportToServer(reportPayload) {
+async function sendReportToServer(reportPayload, { alreadyBlocked = false } = {}) {
   if (!reportPayload.username) {
     console.warn("BlockMe cannot report without a username.");
     return false;
@@ -459,7 +568,7 @@ async function sendReportToServer(reportPayload) {
   if (response.ok || response.status === 409) {
     console.log("BlockMe report sent to server successfully.");
     // ההוספה לרשימת החסומים רצה ברקע, כדי שהחלון יופיע מיד
-    addToBlocklist(reportPayload.username).catch(() => {});
+    if (!alreadyBlocked) addToBlocklist(reportPayload.username).catch(() => {});
     return true;
   }
 
@@ -514,30 +623,35 @@ function extractUsernameFromHref(href = "") {
   return "";
 }
 
+// The usernames this chat may be with, most reliable first
+function findConversationPeerCandidates() {
+  if (!isMessagesPage()) return [];
+
+  const topLinks = Array.from(
+    document.querySelectorAll('header a[href^="/"], [role="main"] a[href^="/"]')
+  ).filter((link) => link.getBoundingClientRect().top <= 220);
+
+  const found = topLinks.map((link) => extractUsernameFromHref(link.getAttribute("href") || ""));
+
+  // "name · Instagram" at the top of the chat. textContent also works while the chat is covered
+  document.querySelectorAll('[role="main"] span, [role="main"] div').forEach((el) => {
+    if (el.childElementCount) return;
+    const match = (el.textContent || "").trim().match(/^([a-zA-Z0-9._]{2,30})\s*·\s*instagram$/i);
+    if (match) found.push(cleanUsername(match[1]));
+  });
+
+  return Array.from(new Set(found.filter(Boolean).map((u) => u.toLowerCase())));
+}
+
 function findConversationPeerUsername() {
   if (!isMessagesPage()) return "";
 
-  const headerLinks = Array.from(
-    document.querySelectorAll('header a[href^="/"], [role="main"] a[href^="/"]')
-  );
-
-  for (const link of headerLinks) {
-    const rect = link.getBoundingClientRect();
-    if (rect.top > 220) continue;
-
-    const fromHref = extractUsernameFromHref(link.getAttribute("href") || "");
-    if (fromHref) return fromHref;
-
-    const fromText = cleanUsername(link.innerText || "");
-    if (fromText) return fromText;
-  }
+  const [best] = findConversationPeerCandidates();
+  if (best) return best;
 
   const mainText = document.querySelector('[role="main"]')?.innerText || "";
   const lines = mainText.split("\n").map((l) => l.trim()).filter(Boolean);
   for (const line of lines.slice(0, 10)) {
-    const igMatch = line.match(/([a-zA-Z0-9._]{2,30})\s*·\s*instagram/i);
-    if (igMatch && igMatch[1]) return cleanUsername(igMatch[1]);
-
     const simpleHandle = line.match(/^@?([a-zA-Z0-9._]{2,30})$/);
     if (simpleHandle && simpleHandle[1]) return cleanUsername(simpleHandle[1]);
   }
@@ -626,15 +740,25 @@ function extractProfileUrlNearElement(container) {
   return peerUsername ? `${baseOrigin}/${peerUsername}/` : "";
 }
 
-function isOutgoingMessage(el) {
-  if (!el || !isMessagesPage()) return false;
+// The chat list and the details panel also scroll, but they are narrow side columns
+function isSideColumn(area) {
+  const { width } = area.getBoundingClientRect();
+  return width <= 420 && width < window.innerWidth / 2;
+}
 
+// Her own messages sit at the end side of the chat: left in Hebrew, right in English.
+// Measured against the chat area and not the window, so it works at any window size
+function isOutgoingMessage(el, area) {
   const rect = el.getBoundingClientRect();
-  const chatPaneWidth = window.innerWidth * 0.55;
-  if (rect.width <= 0 || chatPaneWidth <= 0) return false;
-
-  const centerRatio = (rect.left + rect.width / 2) / chatPaneWidth;
-  return centerRatio < 0.45;
+  const areaRect = area.getBoundingClientRect();
+  const leftGap = rect.left - areaRect.left;
+  const rightGap = areaRect.right - rect.right;
+  const isRtl = getComputedStyle(area).direction === "rtl";
+  const startGap = isRtl ? rightGap : leftGap;
+  const endGap = isRtl ? leftGap : rightGap;
+  // Incoming messages have a profile picture before them, so allow for its width.
+  // When it is not clear, treat the message as incoming and check it
+  return startGap - endGap > 40;
 }
 
 // Matches only when the WHOLE text is a date or time, never a sentence that contains one
@@ -698,7 +822,9 @@ function isGenericUiOrSystemBlock(el, text = "") {
 
   const lines = trimmed.split("\n").map((l) => l.trim()).filter(Boolean);
   const hasProfileLink = Boolean(el?.querySelector('a[href^="/"]'));
-  if (lines.length >= 2 && !hasProfileLink && trimmed.length < 180) return true;
+  // A message with line breaks is plain text. A UI block is built from inner elements
+  const hasInnerBlocks = Boolean(el?.querySelector("div, button, svg"));
+  if (lines.length >= 2 && hasInnerBlocks && !hasProfileLink && trimmed.length < 180) return true;
 
   return false;
 }
@@ -737,11 +863,11 @@ function extractConversationMessages() {
       continue;
     }
 
-    const rect = el.getBoundingClientRect();
-    // The top of the page holds the chat header. Real messages are inside the scrolling area.
-    if (rect.top < 170 && !findChatScrollArea(el)) continue;
-    if (rect.left > window.innerWidth * 0.55) continue;
-    if (isOutgoingMessage(el)) continue;
+    // Real messages are inside the scrolling area of the chat, not in the header or the chat list
+    const belowHeader = el.getBoundingClientRect().top >= 170;
+    const area = findChatScrollArea(el) || (belowHeader ? el.closest('[role="main"]') : null);
+    if (!area || isSideColumn(area)) continue;
+    if (isOutgoingMessage(el, area)) continue;
 
     const text = (el.innerText || "").trim();
     if (!text || text.length > 1000) continue;
@@ -957,6 +1083,10 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
     const hideForBlock = isBlockedUser && !chatShownAnyway;
     if (hideForBlock) rememberHiddenByBlock(element, cleanUser);
 
+    const isNewSevere =
+      hasKnownUser && detection?.is_offensive && detection.severity >= 3 &&
+      isNewSevereMessage(element, cleanUser, text);
+
     if (hideForBlock && reportedUsers.has(cleanUser)) {
       hideCompletely(element);
       hiddenCount += 1;
@@ -985,7 +1115,7 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       return;
     }
 
-    // חומרה 0: לא עושים כלום. חומרה 1: רק תגית ⚠️. חומרה 2: מסתירים + באנר. חומרה 3: גם חוסמים אוטומטית
+    // חומרה 0: לא עושים כלום. חומרה 1: רק תגית ⚠️. חומרה 2: מסתירים + באנר. חומרה 3: גם חוסמים ומדווחים אוטומטית
     if (detection?.is_offensive && detection.severity === 1) {
       addWarningTag(element, hasKnownUser ? cleanUser : "", text, detection);
       visibleMessages.push({ username, text, element });
@@ -1017,7 +1147,18 @@ function processMessagesSafety(messages, usersToHide = blockedUsers, forceUpdate
       if (!matchedDetailsMap.has(labelHe)) matchedDetailsMap.set(labelHe, new Set());
       if (username) matchedDetailsMap.get(labelHe).add(username);
 
-      if (detection.severity >= 3 && hasKnownUser && !isBlockedUser) autoBlockUser(cleanUser);
+      if (isNewSevere) {
+        autoReportUser({
+          reason: "flagged_content",
+          username: cleanUser,
+          profileUrl,
+          messageSnippet: text.slice(0, 250),
+          complaintType: detection.label,
+          detectionScore: detection.score,
+          severity: detection.severity,
+          modelLabel: detection.label
+        });
+      }
       return;
     }
 
@@ -1150,7 +1291,7 @@ function showBlockMeBanner(labelsList) {
   document.body.appendChild(banner);
 }
 
-// ---------- הסתרת כל ההודעות בשיחה עם משתמש שדיווחנו עליו (משני הצדדים) ----------
+// ---------- הסתרת כל ההודעות בשיחה עם משתמש חסום (משני הצדדים) ----------
 
 const CHAT_HIDDEN_CLASS = "blockme-chat-hidden";
 
@@ -1180,10 +1321,18 @@ function removeConversationOverlay() {
   document.querySelectorAll(`.${CHAT_HIDDEN_CLASS}`).forEach((el) => el.classList.remove(CHAT_HIDDEN_CLASS));
 }
 
+function getChatNoticeText(peer) {
+  return reportedUsers.has(peer)
+    ? "דיווחת על המשתמש הזה, אז BlockMe מסתיר את השיחה."
+    : "המשתמש הזה חסום, אז BlockMe מסתיר את השיחה.";
+}
+
 function createChatNotice(peer, path) {
   const notice = document.createElement("div");
   notice.className = "blockme-ui blockme-notice";
   notice.id = "blockme-chat-notice";
+  notice.dataset.peer = peer;
+  notice.dataset.path = path;
 
   const card = document.createElement("div");
   card.className = "blockme-notice-card";
@@ -1198,7 +1347,7 @@ function createChatNotice(peer, path) {
 
   const sub = document.createElement("div");
   sub.className = "blockme-notice-text";
-  sub.textContent = "דיווחת על המשתמש הזה, אז BlockMe מסתיר את השיחה.";
+  sub.textContent = getChatNoticeText(peer);
 
   const showBtn = document.createElement("button");
   showBtn.className = "blockme-btn blockme-btn-outline";
@@ -1208,6 +1357,7 @@ function createChatNotice(peer, path) {
     e.preventDefault();
     e.stopPropagation();
     overlayDismissedFor = path;
+    reviewedAt.set(peer, Date.now()); // what is in the chat now is old. A new severe message covers it again
     removeConversationOverlay();
     restoreBlockedMessages((user) => user === peer);
   });
@@ -1227,12 +1377,19 @@ function updateConversationOverlay(messages = []) {
     return;
   }
 
-  const peer = (findConversationPeerUsername() || "").toLowerCase();
-  const shouldHide =
-    peer &&
-    reportedUsers.has(peer) &&
-    blockedUsers.some((u) => u.toLowerCase() === peer) &&
-    overlayDismissedFor !== path;
+  let notice = document.getElementById("blockme-chat-notice");
+  if (notice && notice.dataset.path !== path) {
+    removeConversationOverlay(); // she moved to another chat
+    notice = null;
+  }
+
+  const isBlocked = (user) => blockedUsers.some((u) => u.toLowerCase() === user);
+  let candidates = findConversationPeerCandidates();
+  if (!candidates.length) candidates = messages.map((m) => (m.username || "").toLowerCase());
+  // The messages cannot be read under the cover, so keep the name it was opened with
+  if (!candidates.length && notice) candidates = [notice.dataset.peer];
+  const peer = candidates.find(isBlocked);
+  const shouldHide = peer && overlayDismissedFor !== path;
 
   if (!shouldHide) {
     removeConversationOverlay();
@@ -1250,11 +1407,15 @@ function updateConversationOverlay(messages = []) {
   ensureChatHiddenStyle();
   area.classList.add(CHAT_HIDDEN_CLASS);
 
-  let notice = document.getElementById("blockme-chat-notice");
   if (!notice) {
     notice = createChatNotice(peer, path);
     document.body.appendChild(notice);
   }
+  // The report may finish after the cover is already shown.
+  // Change it only when needed, because every change makes the page get checked again
+  const noticeText = notice.querySelector(".blockme-notice-text");
+  const wantedText = getChatNoticeText(peer);
+  if (noticeText.textContent !== wantedText) noticeText.textContent = wantedText;
   // ההודעה יושבת בדיוק מעל אזור ההודעות
   const rect = area.getBoundingClientRect();
   notice.style.top = `${rect.top}px`;
@@ -1368,7 +1529,9 @@ async function initContentScript() {
   openInstagramBlockDialogIfRequested();
   await loadBlockedUsers();
   await loadReportedUsers();
+  await loadHandledSevere();
   runCheck(false, false);
+  if (isSocialPlatform()) startBlocklistSync();
 
   if (isSocialPlatform() && document.body) {
     const observer = new MutationObserver(() => {
