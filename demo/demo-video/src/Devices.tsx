@@ -3,13 +3,16 @@ import {
   CanvasImage,
   Img,
   Easing,
+  Freeze,
   Interactive,
+  Sequence,
   Track,
   interpolate,
   staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { Spotlight } from "./Highlights";
 
 const INK = "#0d0c22";
 const FONT = "'Mona Sans', Heebo, sans-serif";
@@ -57,17 +60,105 @@ export const ChildTablet: React.FC = () => {
         <CanvasImage src={staticFile("child-final.png")} style={recording} />
         <Track name="Child recording">
           <Video
-            name="Conversation"
+            name="Chat until severity 1"
             src={staticFile("child-chat.mov")}
+            from={0 * fps}
             trimBefore={0.5 * fps}
-            durationInFrames={82.2 * fps}
+            durationInFrames={31.5 * fps}
             style={recording}
             muted
           />
+          <Sequence
+            name="Pause: severity 1"
+            layout="none"
+            from={31.5 * fps}
+            durationInFrames={5 * fps}
+          >
+            <Freeze frame={0}>
+              <Video
+                src={staticFile("child-chat.mov")}
+                trimBefore={32 * fps}
+                style={recording}
+                muted
+              />
+            </Freeze>
+          </Sequence>
+          <Video
+            name="Chat until severity 2"
+            src={staticFile("child-chat.mov")}
+            from={36.5 * fps}
+            trimBefore={32 * fps}
+            durationInFrames={20 * fps}
+            style={recording}
+            muted
+          />
+          <Sequence
+            name="Pause: severity 2"
+            layout="none"
+            from={56.5 * fps}
+            durationInFrames={5.5 * fps}
+          >
+            <Freeze frame={0}>
+              <Video
+                src={staticFile("child-chat.mov")}
+                trimBefore={52 * fps}
+                style={recording}
+                muted
+              />
+            </Freeze>
+          </Sequence>
+          <Video
+            name="Chat until severity 3"
+            src={staticFile("child-chat.mov")}
+            from={62 * fps}
+            trimBefore={53.7 * fps}
+            durationInFrames={27.3 * fps}
+            style={recording}
+            muted
+          />
+          <Sequence
+            name="Pause: severity 3 block"
+            layout="none"
+            from={89.3 * fps}
+            durationInFrames={7 * fps}
+          >
+            <Freeze frame={0}>
+              <Video
+                src={staticFile("child-chat.mov")}
+                trimBefore={81 * fps}
+                style={recording}
+                muted
+              />
+            </Freeze>
+          </Sequence>
+          <Video
+            name="Report is sent"
+            src={staticFile("child-chat.mov")}
+            from={96.3 * fps}
+            trimBefore={81 * fps}
+            durationInFrames={1.4 * fps}
+            style={recording}
+            muted
+          />
+          <Sequence
+            name="Pause: severity 3 report"
+            layout="none"
+            from={97.7 * fps}
+            durationInFrames={2.5 * fps}
+          >
+            <Freeze frame={0}>
+              <Video
+                src={staticFile("child-chat.mov")}
+                trimBefore={82.4 * fps}
+                style={recording}
+                muted
+              />
+            </Freeze>
+          </Sequence>
           <Video
             name="Block on Instagram"
             src={staticFile("child-chat.mov")}
-            from={82.2 * fps}
+            from={100.2 * fps}
             trimBefore={83.3 * fps}
             durationInFrames={7.2 * fps}
             style={recording}
@@ -76,11 +167,49 @@ export const ChildTablet: React.FC = () => {
           <Video
             name="Chat stays hidden"
             src={staticFile("child-chat.mov")}
-            from={89.4 * fps}
+            from={107.4 * fps}
             trimBefore={91.9 * fps}
             durationInFrames={8 * fps}
             style={recording}
             muted
+          />
+        </Track>
+        <Track name="Spotlights">
+          <Spotlight
+            name="Warning tag"
+            from={32.2 * fps}
+            durationInFrames={4.1 * fps}
+            style={{ left: 42, top: 681, width: 138, height: 86 }}
+          />
+          <Spotlight
+            name="Hidden message"
+            from={56.8 * fps}
+            durationInFrames={2.5 * fps}
+            style={{ left: 42, top: 696, width: 290, height: 66 }}
+          />
+          <Spotlight
+            name="Hidden message notice"
+            from={59.4 * fps}
+            durationInFrames={2.5 * fps}
+            style={{ left: 422, top: 764, width: 262, height: 86 }}
+          />
+          <Spotlight
+            name="Hidden conversation"
+            from={89.5 * fps}
+            durationInFrames={3 * fps}
+            style={{ left: 188, top: 352, width: 315, height: 152 }}
+          />
+          <Spotlight
+            name="Account blocked"
+            from={93.4 * fps}
+            durationInFrames={2.9 * fps}
+            style={{ left: 398, top: 646, width: 284, height: 201 }}
+          />
+          <Spotlight
+            name="Report sent"
+            from={97.8 * fps}
+            durationInFrames={2.4 * fps}
+            style={{ left: 398, top: 646, width: 284, height: 201 }}
           />
         </Track>
       </div>
@@ -123,16 +252,21 @@ const LockScreen: React.FC = () => {
           borderRadius: 24,
           background: "rgba(255,255,255,.94)",
           color: INK,
-          opacity: interpolate(frame, [93.4 * fps, 93.6 * fps], [0, 1], clamp),
+          opacity: interpolate(
+            frame,
+            [111.4 * fps, 111.6 * fps],
+            [0, 1],
+            clamp,
+          ),
           translate: interpolate(
             frame,
-            [93.4 * fps, 94 * fps],
+            [111.4 * fps, 112 * fps],
             ["0px -50px", "0px 0px"],
             { ...clamp, easing: Easing.bezier(0.16, 1, 0.3, 1) },
           ),
           scale: interpolate(
             frame,
-            [95.7 * fps, 95.85 * fps, 96 * fps],
+            [113.7 * fps, 113.85 * fps, 114 * fps],
             [1, 0.95, 1],
             clamp,
           ),
@@ -198,8 +332,13 @@ export const ParentPhone: React.FC = () => {
             inset: 0,
             borderRadius: 54,
             overflow: "hidden",
-            opacity: interpolate(frame, [96 * fps, 96.15 * fps], [0, 1], clamp),
-            scale: interpolate(frame, [96 * fps, 96.5 * fps], [0.8, 1], {
+            opacity: interpolate(
+              frame,
+              [114 * fps, 114.15 * fps],
+              [0, 1],
+              clamp,
+            ),
+            scale: interpolate(frame, [114 * fps, 114.5 * fps], [0.8, 1], {
               ...clamp,
               easing: Easing.bezier(0.16, 1, 0.3, 1),
             }),

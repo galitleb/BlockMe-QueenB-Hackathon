@@ -4,12 +4,14 @@ import {
   Img,
   Easing,
   Interactive,
+  Track,
   interpolate,
   staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
 import { ChildTablet, ParentPhone } from "./Devices";
+import { SeverityCaption } from "./Highlights";
 import "./fonts.css";
 
 const clamp = {
@@ -49,7 +51,7 @@ const AlertPath: React.FC = () => {
           borderTop: "6px dotted #ea4c89",
           clipPath: `inset(0px 0px 0px ${interpolate(
             frame,
-            [92.6 * fps, 93.4 * fps],
+            [110.6 * fps, 111.4 * fps],
             [100, 0],
             { ...clamp, easing: ease },
           )}%)`,
@@ -65,13 +67,13 @@ const AlertPath: React.FC = () => {
           height: 72,
           opacity: interpolate(
             frame,
-            [92.5 * fps, 92.7 * fps, 93.25 * fps, 93.45 * fps],
+            [110.5 * fps, 110.7 * fps, 111.25 * fps, 111.45 * fps],
             [0, 1, 1, 0],
             clamp,
           ),
           translate: interpolate(
             frame,
-            [92.6 * fps, 93.4 * fps],
+            [110.6 * fps, 111.4 * fps],
             ["100px 0px", "-100px 0px"],
             { ...clamp, easing: ease },
           ),
@@ -124,20 +126,33 @@ export const Demo: React.FC<Props> = ({ childLabel, parentLabel }) => {
             [
               2 * fps,
               3.6 * fps,
-              75.6 * fps,
-              76.8 * fps,
-              78.7 * fps,
-              79.7 * fps,
-              82.6 * fps,
+              30.9 * fps,
+              32.1 * fps,
+              36.2 * fps,
+              37.4 * fps,
+              55.3 * fps,
+              56.6 * fps,
+              63.2 * fps,
+              64.4 * fps,
               83.8 * fps,
-              90.8 * fps,
-              92.3 * fps,
-              96.2 * fps,
-              97.8 * fps,
-              105 * fps,
-              106.6 * fps,
+              85 * fps,
+              88 * fps,
+              89.2 * fps,
+              92.4 * fps,
+              93.4 * fps,
+              100.4 * fps,
+              101.8 * fps,
+              108.8 * fps,
+              110.3 * fps,
+              114.2 * fps,
+              115.8 * fps,
+              123 * fps,
+              124.6 * fps,
             ],
-            [1, 1.5, 1.5, 2.1, 2.1, 1.5, 1.5, 1.17, 1.17, 1, 1, 2.5, 2.5, 1],
+            [
+              1, 1.5, 1.5, 2.8, 2.8, 1.5, 1.5, 2.3, 2.3, 1.5, 1.5, 2.1, 2.1,
+              2.4, 2.4, 2.8, 2.8, 1.17, 1.17, 1, 1, 2.5, 2.5, 1,
+            ],
             { ...clamp, easing: ease },
           ),
         }}
@@ -152,27 +167,47 @@ export const Demo: React.FC<Props> = ({ childLabel, parentLabel }) => {
               [
                 2 * fps,
                 3.6 * fps,
-                75.6 * fps,
-                76.8 * fps,
-                78.7 * fps,
-                79.7 * fps,
-                82.6 * fps,
+                30.9 * fps,
+                32.1 * fps,
+                36.2 * fps,
+                37.4 * fps,
+                55.3 * fps,
+                56.6 * fps,
+                63.2 * fps,
+                64.4 * fps,
                 83.8 * fps,
-                90.8 * fps,
-                92.3 * fps,
-                96.2 * fps,
-                97.8 * fps,
-                105 * fps,
-                106.6 * fps,
+                85 * fps,
+                88 * fps,
+                89.2 * fps,
+                92.4 * fps,
+                93.4 * fps,
+                100.4 * fps,
+                101.8 * fps,
+                108.8 * fps,
+                110.3 * fps,
+                114.2 * fps,
+                115.8 * fps,
+                123 * fps,
+                124.6 * fps,
               ],
               [
                 "-400px 0px",
                 "-400px -150px",
                 "-400px -150px",
-                "-400px -270px",
-                "-400px -270px",
+                "-330px -290px",
+                "-330px -290px",
                 "-400px -150px",
                 "-400px -150px",
+                "-400px -275px",
+                "-400px -275px",
+                "-400px -150px",
+                "-400px -150px",
+                "-400px -270px",
+                "-400px -270px",
+                "-400px -48px",
+                "-400px -48px",
+                "-500px -310px",
+                "-500px -310px",
                 "-400px -45px",
                 "-400px -45px",
                 "-62px 0px",
@@ -196,13 +231,13 @@ export const Demo: React.FC<Props> = ({ childLabel, parentLabel }) => {
               inset: 0,
               opacity: interpolate(
                 frame,
-                [90.8 * fps, 91.6 * fps],
+                [108.8 * fps, 109.6 * fps],
                 [0, 1],
                 clamp,
               ),
               translate: interpolate(
                 frame,
-                [90.8 * fps, 92.4 * fps],
+                [108.8 * fps, 110.4 * fps],
                 ["-300px 0px", "0px 0px"],
                 { ...clamp, easing: Easing.bezier(0.16, 1, 0.3, 1) },
               ),
@@ -216,10 +251,36 @@ export const Demo: React.FC<Props> = ({ childLabel, parentLabel }) => {
           <AlertPath />
         </Interactive.Div>
       </Interactive.Div>
+      <Track name="Severity captions">
+        <SeverityCaption
+          name="Severity 1 caption"
+          from={32 * fps}
+          durationInFrames={4.3 * fps}
+          level="חומרה 1"
+          text="אזהרה וכפתור דיווח"
+          color="#ffd98a"
+        />
+        <SeverityCaption
+          name="Severity 2 caption"
+          from={56.6 * fps}
+          durationInFrames={5.4 * fps}
+          level="חומרה 2"
+          text="ההודעה מוסתרת"
+          color="#ffb48a"
+        />
+        <SeverityCaption
+          name="Severity 3 caption"
+          from={89.3 * fps}
+          durationInFrames={10.9 * fps}
+          level="חומרה 3"
+          text="חסימה ודיווח אוטומטיים"
+          color="#ff9dbf"
+        />
+      </Track>
       <Audio
         name="Notification chime"
         src={staticFile("notification.wav")}
-        from={93.4 * fps}
+        from={111.4 * fps}
       />
     </AbsoluteFill>
   );
