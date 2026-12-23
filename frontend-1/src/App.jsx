@@ -348,12 +348,12 @@ export default function App() {
     );
 
   const [blockedProfiles, setBlockedProfiles] = useState([]);
-  const [showBlocked, setShowBlocked] = useState(false);
+  const [showBlocked, setShowBlocked] = useState(true);
   const [unblockingId, setUnblockingId] = useState(null);
   const [blocklistError, setBlocklistError] = useState('');
 
-  const [showReports, setShowReports] = useState(false);
-  const [showPosts, setShowPosts] = useState(false);
+  const [showReports, setShowReports] = useState(true);
+  const [showPosts, setShowPosts] = useState(true);
 
   // הופך כרטיס בפרופיל האישי לכפתור שפותח וסוגר רשימה (בלחיצה או במקלדת)
   const cardButtonProps = (isOpen, onToggle) => ({
@@ -1179,60 +1179,60 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'profile' && (
+       {activeTab === 'profile' && (
           <div className="page">
             <h2>הפרופיל האישי שלי</h2>
             <div className="stats-grid">
-              <div className="stat-card" {...cardButtonProps(showReports, handleToggleReports)}>
-                <strong> דיווחים </strong>
+              <div className="stat-card">
+                <strong>דיווחים</strong>
                 <p>{myReports.length}</p>
               </div>
-              
-              <div className="stat-card" {...cardButtonProps(showPosts, () => setShowPosts(!showPosts))}>
-                <strong>פוסטים </strong>
+
+              <div className="stat-card">
+                <strong>פוסטים</strong>
                 <p>{myPosts.length}</p>
-             </div>
-
-             <div className="stat-card" {...cardButtonProps(showBlocked, handleToggleBlockedList)}>
-                <strong> פרופילים חסומים</strong>
-                <p>{blockedProfiles.length}</p>
-             </div>  
-            </div> 
-
-            {/* רשימת הפרופילים החסומים: נפתחת בלחיצה על הכרטיס למעלה */}
-            {showBlocked && (
-              <div className="list-panel">
-                <h3>פרופילים חסומים</h3>
-                {blocklistError && (
-                  <p className="error-text">{blocklistError}</p>
-                )}
-                {blockedProfiles.length === 0 && !blocklistError && <p>אין פרופילים חסומים.</p>}
-                <div className="feed-list">
-                  {blockedProfiles.map((profile) => (
-                    <div key={profile.profile_id} className="profile-list-item">
-                      <div>
-                        <strong><bdi dir="ltr">@{profile.username}</bdi></strong>
-                        {profile.created_at && (
-                          <div className="post-meta">
-                            נחסם ב-{new Date(profile.created_at).toLocaleDateString('he-IL')}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="block-btn blocked"
-                        disabled={unblockingId === profile.profile_id}
-                        onClick={() => handleUnblock(profile.profile_id)}
-                      >
-                        {unblockingId === profile.profile_id ? 'מבטל...' : 'ביטול חסימה'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
               </div>
-            )}
-            {/* הדיווחים שלי: נפתח בלחיצה על הכרטיס "דיווחים" */}
-            {showReports && (
+
+              <div className="stat-card">
+                <strong>פרופילים חסומים</strong>
+                <p>{blockedProfiles.length}</p>
+              </div>
+            </div>
+
+            {/* רשימת הפרופילים החסומים */}
+            <div className="list-panel">
+              <h3>פרופילים חסומים</h3>
+              {blocklistError && (
+                <p className="error-text">{blocklistError}</p>
+              )}
+              {blockedProfiles.length === 0 && !blocklistError && (
+                <p>אין פרופילים חסומים.</p>
+              )}
+              <div className="feed-list">
+                {blockedProfiles.map((profile) => (
+                  <div key={profile.profile_id} className="profile-list-item">
+                    <div>
+                      <strong><bdi dir="ltr">@{profile.username}</bdi></strong>
+                      {profile.created_at && (
+                        <div className="post-meta">
+                          נחסם ב-{new Date(profile.created_at).toLocaleDateString('he-IL')}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="block-btn blocked"
+                      disabled={unblockingId === profile.profile_id}
+                      onClick={() => handleUnblock(profile.profile_id)}
+                    >
+                      {unblockingId === profile.profile_id ? 'מבטל...' : 'ביטול חסימה'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* הדיווחים שלי */}
             <div className="list-panel">
               <h3>הדיווחים שלי</h3>
               {myReports.length === 0 && <p>עדיין לא שלחת דיווחים.</p>}
@@ -1272,68 +1272,62 @@ export default function App() {
                 </button>
               )}
             </div>
-            )}
-            {/* פוסטים שפרסמתי: נפתח בלחיצה על הכרטיס "פוסטים" */}
-            {showPosts && (
-              <div className="list-panel">
-                <h3>פוסטים שפרסמתי</h3>
-                {myPosts.length === 0 && <p>עדיין לא פרסמת פוסטים.</p>}
-                  <div className="feed-list">
-                    {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
-                      <div
-                        key={post.id}
-                        className="profile-list-item comment-card clickable-post"
-                        {...cardButtonProps(undefined, () => handleGoToCommunityPost(post.id))}
-                      >
-                        <div className="post-header">
-                          <span className={`template-badge ${getPostTemplate(post) === 'אזהרה' ? 'warning' : ''}`}>
-                            {getPostTemplate(post)}
-                          </span>
-                          <span className="post-meta">
-                            {post.created_at
-                              ? new Date(post.created_at).toLocaleDateString('he-IL')
-                              : post.time || post.date}
-                          </span>
-                        </div>
-                        {(post.profile?.username || post.targetLink || post.target) && (
-                          <div className="post-meta">
-                            על הפרופיל:{' '}
-                            <strong>
-                              <bdi dir="ltr">
-                                {post.profile?.username
-                                  ? `@${post.profile.username}`
-                                  : post.targetLink || post.target}
-                              </bdi>
-                            </strong>
-                          </div>
-                        )}
-                        <div className="post-body">
-                          {post.content?.summary || post.summary || post.body}
-                        </div>
-                       <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
-                   </div>
-                  ))}
-               </div>
 
-                {myPosts.length > 3 && (
-                  <button
-                    type="button"
-                    className="show-more-btn"
-                    onClick={() => setShowAllPosts(!showAllPosts)}
+            {/* פוסטים שפרסמתי */}
+            <div className="list-panel">
+              <h3>פוסטים שפרסמתי</h3>
+              {myPosts.length === 0 && <p>עדיין לא פרסמת פוסטים.</p>}
+              <div className="feed-list">
+                {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
+                  <div
+                    key={post.id}
+                    className="profile-list-item comment-card clickable-post"
+                    {...cardButtonProps(undefined, () => handleGoToCommunityPost(post.id))}
                   >
-                    {showAllPosts ? 'הצג פחות' : `הצג עוד (${myPosts.length - 3})`}
-                  </button>
-                )}
+                    <div className="post-header">
+                      <span className={`template-badge ${getPostTemplate(post) === 'אזהרה' ? 'warning' : ''}`}>
+                        {getPostTemplate(post)}
+                      </span>
+                      <span className="post-meta">
+                        {post.created_at
+                          ? new Date(post.created_at).toLocaleDateString('he-IL')
+                          : post.time || post.date}
+                      </span>
+                    </div>
+                    {(post.profile?.username || post.targetLink || post.target) && (
+                      <div className="post-meta">
+                        על הפרופיל:{' '}
+                        <strong>
+                          <bdi dir="ltr">
+                            {post.profile?.username
+                              ? `@${post.profile.username}`
+                              : post.targetLink || post.target}
+                          </bdi>
+                        </strong>
+                      </div>
+                    )}
+                    <div className="post-body">
+                      {post.content?.summary || post.summary || post.body}
+                    </div>
+                    <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
+                  </div>
+                ))}
               </div>
-            )}
 
+              {myPosts.length > 3 && (
+                <button
+                  type="button"
+                  className="show-more-btn"
+                  onClick={() => setShowAllPosts(!showAllPosts)}
+                >
+                  {showAllPosts ? 'הצג פחות' : `הצג עוד (${myPosts.length - 3})`}
+                </button>
+              )}
             </div>
-          
-        )}
-      </main>
-         </>
-         )}
-         
+          </div>
+        )}</main>
+        </>
+      )}
     </div>
   );
 }
