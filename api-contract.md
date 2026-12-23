@@ -91,6 +91,7 @@ json
 פרופיל	GET /api/me/reports	הדיווחים שלי	מסך פרופיל	Backend 1
 דיווח	POST /api/reports	דיווח ידני	טופס דיווח	Backend 1
 דיווח	POST /api/reports/:id/evidence	העלאת צילום מסך	טופס דיווח	Backend 1
+דיווח	DELETE /api/reports/:id	מחיקת דיווח שלי	מסך פרופיל	Backend 1
 דיווח	POST /api/reports/auto	דיווח מהתוסף	תוסף	Backend 2
 חיפוש	GET /api/profiles/search	חיפוש פרופיל מדווח	מסך חיפוש	Backend 1
 חיפוש	GET /api/profiles/:id	כרטיס פרופיל מדווח	מסך חיפוש	Backend 1
@@ -102,6 +103,7 @@ json
 קהילה	GET /api/comment-options 🔓	התגובות המותרות	מסך קהילה	Backend 2
 קהילה	GET /api/posts	פיד הפוסטים	מסך קהילה	Backend 2
 קהילה	POST /api/posts	פרסום פוסט	מסך קהילה	Backend 2
+קהילה	DELETE /api/posts/:id	מחיקת פוסט שלי	מסך פרופיל	Backend 2
 קהילה	GET /api/posts/:id/comments	תגובות לפוסט	מסך קהילה	Backend 2
 קהילה	POST /api/posts/:id/comments	הוספת תגובה	מסך קהילה	Backend 2
 קהילה	POST /api/posts/:id/reactions	הוספת אימוג'י	מסך קהילה	Backend 2
@@ -208,6 +210,14 @@ json
 את ה-id שחוזר משתמשים כדי להעלות צילומי מסך.
 
 שגיאות: 400 אם חסר שדה חובה, או אם platform או complaint_type לא חוקיים.
+
+‏DELETE /api/reports/:id
+
+מוחק דיווח של המשתמשת, כולל צילומי המסך שלו.
+
+מקבלים: 204, בלי תוכן.
+
+שגיאות: 404 אם הדיווח לא קיים או שייך למשתמשת אחרת (Report not found), 401 אם המשתמשת לא מחוברת.
 
 ‏POST /api/reports/:id/evidence
 
@@ -563,6 +573,14 @@ is_anonymous	לא	ברירת מחדל: false
 ‏400 אם summary חסר (Missing field: summary) או ארוך מדי (Field is too long: summary)
 ‏400 אם שם המשתמש או הפלטפורמה ב-profile לא תקינים
 ‏401 אם המשתמשת לא מחוברת
+‏DELETE /api/posts/:id
+
+מוחק פוסט של המשתמשת, כולל התגובות והאימוג'ים שלו.
+
+מקבלים: 204, בלי תוכן.
+
+שגיאות: 404 אם הפוסט לא קיים או שייך למשתמשת אחרת (Post not found), 401 אם המשתמשת לא מחוברת.
+
 ‏GET /api/posts/:id/comments
 
 מחזיר את התגובות לפוסט, מהישנה לחדשה.

@@ -11,12 +11,14 @@ import {
   blockUser,
   unblockUser,
   createReport,
+  deleteReport,
   uploadReportEvidence,
   searchProfiles,
   getProfileDetails,
   getCommentOptions,
   getPosts,
   createPost,
+  deletePost,
   getPostComments,
   addPostComment,
   addPostReaction,
@@ -56,6 +58,54 @@ const getPostTemplate = (post) =>
     : post.template_type === 'share'
     ? 'שיתוף'
     : post.template || 'שיתוף';
+
+// כפתור מחיקה עם שלב אישור, כי אי אפשר לשחזר אחרי מחיקה
+function DeleteButton({ onDelete }) {
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleConfirm = async () => {
+    setIsDeleting(true);
+    const deleted = await onDelete();
+    if (deleted) return;
+    setIsDeleting(false);
+    setIsConfirming(false);
+  };
+
+  return (
+    // עוצרים את האירועים כאן, כדי שלחיצה בתוך כרטיס פוסט לא תעביר לקהילה
+    <div
+      className="delete-actions"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {isConfirming ? (
+        <>
+          <button
+            type="button"
+            className="block-btn delete-confirm"
+            disabled={isDeleting}
+            onClick={handleConfirm}
+          >
+            {isDeleting ? 'מוחק...' : 'למחוק לצמיתות'}
+          </button>
+          <button
+            type="button"
+            className="block-btn blocked"
+            disabled={isDeleting}
+            onClick={() => setIsConfirming(false)}
+          >
+            ביטול
+          </button>
+        </>
+      ) : (
+        <button type="button" className="block-btn blocked" onClick={() => setIsConfirming(true)}>
+          מחיקה
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -495,6 +545,34 @@ useEffect(() => {
       setBlocklistError(err.message || 'שגיאה בביטול החסימה');
     } finally {
       setUnblockingId(null);
+    }
+  };
+
+  const [reportsError, setReportsError] = useState('');
+  const [postsError, setPostsError] = useState('');
+
+  // מחזירות true אם המחיקה הצליחה
+  const handleDeleteReport = async (reportId) => {
+    setReportsError('');
+    try {
+      await deleteReport(reportId);
+      setMyReports((prev) => prev.filter((r) => r.id !== reportId));
+      return true;
+    } catch (err) {
+      setReportsError(err.message || 'שגיאה במחיקת הדיווח');
+      return false;
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    setPostsError('');
+    try {
+      await deletePost(postId);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      return true;
+    } catch (err) {
+      setPostsError(err.message || 'שגיאה במחיקת הפוסט');
+      return false;
     }
   };
 
@@ -1412,6 +1490,7 @@ useEffect(() => {
             {/* הדיווחים שלי */}
             <div className="list-panel">
               <h3>הדיווחים שלי</h3>
+              {reportsError && <p className="error-text">{reportsError}</p>}
               {myReports.length === 0 && <p>עדיין לא שלחת דיווחים.</p>}
               <div className="feed-list">
                 {(showAllReports ? myReports : myReports.slice(0, 3)).map((rep) => (
@@ -1432,9 +1511,12 @@ useEffect(() => {
                           : rep.date}
                       </div>
                     </div>
-                    <span className="status-badge verified">
-                      {rep.source === 'extension' ? 'תוסף' : rep.status || 'אפליקציה'}
-                    </span>
+                    <div className="report-actions">
+                      <span className="status-badge verified">
+                        {rep.source === 'extension' ? 'תוסף' : rep.status || 'אפליקציה'}
+                      </span>
+                      <DeleteButton onDelete={() => handleDeleteReport(rep.id)} />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1453,6 +1535,7 @@ useEffect(() => {
             {/* פוסטים שפרסמתי */}
             <div className="list-panel">
               <h3>פוסטים שפרסמתי</h3>
+              {postsError && <p className="error-text">{postsError}</p>}
               {myPosts.length === 0 && <p>עדיין לא פרסמת פוסטים.</p>}
               <div className="feed-list">
                 {(showAllPosts ? myPosts : myPosts.slice(0, 3)).map((post) => (
@@ -1486,7 +1569,10 @@ useEffect(() => {
                     <div className="post-body">
                       {post.content?.summary || post.summary || post.body}
                     </div>
-                    <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
+                    <div className="post-footer">
+                      <div className="go-to-post-hint">למעבר לפוסט בקהילה ←</div>
+                      <DeleteButton onDelete={() => handleDeletePost(post.id)} />
+                    </div>
                   </div>
                 ))}
               </div>

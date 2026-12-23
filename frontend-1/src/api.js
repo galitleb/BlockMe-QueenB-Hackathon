@@ -81,6 +81,9 @@ export const createReport = ({ username, platform = 'instagram', profileUrl, com
     },
   });
 
+export const deleteReport = (reportId) =>
+  apiRequest(`/api/reports/${reportId}`, { method: 'DELETE' });
+
 export const uploadReportEvidence = (reportId, file) => {
   const formData = new FormData();
   formData.append('file', file);
@@ -125,6 +128,9 @@ export const createPost = ({ templateType, summary, profileUsername, isAnonymous
       is_anonymous: Boolean(isAnonymous),
     },
   });
+
+export const deletePost = (postId) =>
+  apiRequest(`/api/posts/${postId}`, { method: 'DELETE' });
 
 export const getPostComments = (postId) =>
   apiRequest(`/api/posts/${postId}/comments`);
