@@ -1,4 +1,4 @@
-"""Community endpoints: post templates, posts and comments.
+"""Community endpoints: post templates, posts, comments and emoji reactions.
 
 See api-contract.md, section 4.7.
 """
@@ -55,6 +55,11 @@ COMMENT_OPTIONS = [
 ]
 
 
+# Must match the CHECK constraint on post_reactions.emoji in the database (Data 2),
+# and reactionEmojis in the app (frontend-1).
+REACTION_EMOJIS = ["❤️", "🫂", "🛡️", "💪"]
+
+
 # ---------- Request shapes ----------
 
 class ProfileRef(BaseModel):
@@ -73,11 +78,16 @@ class NewComment(BaseModel):
     content: str
     is_anonymous: bool = False
 
+
+class NewReaction(BaseModel):
+    emoji: str
+
 # ---------- Reading posts from the database ----------
 
 POST_FIELDS = (
     "id, template_type, content, is_anonymous, created_at, "
-    "users(username), reported_profiles(id, username, platform), comments(count)"
+    "users(username), reported_profiles(id, username, platform), comments(count), "
+    "post_reactions(emoji, user_id)"
 )
 
 
@@ -90,7 +100,20 @@ def author_of(row: dict):
     return {"username": user.get("username")}
 
 
-def to_post(row: dict) -> dict:
+def reactions_of(rows: list, user_id: str) -> dict:
+    """Count reactions per emoji, and list the ones this user added.
+    We never send the browser who else reacted."""
+    counts = {}
+    for row in rows:
+        counts[row["emoji"]] = counts.get(row["emoji"], 0) + 1
+    mine = {row["emoji"] for row in rows if row["user_id"] == user_id}
+    return {
+        "reactions": counts,
+        "my_reactions": [e for e in REACTION_EMOJIS if e in mine],
+    }
+
+
+def to_post(row: dict, user_id: str) -> dict:
     """Turn a row from the database into a post, in the shape of the contract."""
     profile = row.get("reported_profiles")
     comments = row.get("comments") or []
@@ -106,6 +129,7 @@ def to_post(row: dict) -> dict:
         "author": author_of(row),
         "is_anonymous": row["is_anonymous"],
         "comments_count": comments[0]["count"] if comments else 0,
+        **reactions_of(row.get("post_reactions") or [], user_id),
         "created_at": to_utc_iso(row["created_at"]),
     }
     
@@ -177,7 +201,7 @@ def get_posts(
     # Ask for one extra row: if it comes back, there is another page
     rows = query.order("created_at", desc=True).range(start, start + PAGE_SIZE).execute().data
     return {
-        "posts": [to_post(r) for r in rows[:PAGE_SIZE]],
+        "posts": [to_post(r, current_user.id) for r in rows[:PAGE_SIZE]],
         "page": page,
         "has_more": len(rows) > PAGE_SIZE,
     }
@@ -220,7 +244,7 @@ def create_post(body: NewPost, current_user=Depends(get_current_user)):
 
     # 4. Read it back in the same shape as the feed
     row = supabase.table("posts").select(POST_FIELDS).eq("id", created["id"]).execute().data[0]
-    return to_post(row)
+    return to_post(row, current_user.id)
     
 
 @router.get("/api/posts/{post_id}/comments")
@@ -257,3 +281,42 @@ def create_comment(post_id: int, body: NewComment, current_user=Depends(get_curr
     )
     row = supabase.table("comments").select(COMMENT_FIELDS).eq("id", created["id"]).execute().data[0]
     return to_comment(row)
+
+
+def check_emoji(emoji: str) -> None:
+    if emoji not in REACTION_EMOJIS:
+        raise HTTPException(status_code=400, detail="Emoji must be one of the reaction options")
+
+
+def read_reactions(post_id: int, user_id: str) -> dict:
+    rows = supabase.table("post_reactions").select("emoji, user_id").eq("post_id", post_id).execute().data
+    return reactions_of(rows, user_id)
+
+
+# Adding twice or removing twice is not an error: the result is the same.
+@router.post("/api/posts/{post_id}/reactions")
+def add_reaction(post_id: int, body: NewReaction, current_user=Depends(get_current_user)):
+    check_emoji(body.emoji)
+    check_post_exists(post_id)
+    ensure_user_row(current_user)
+    supabase.table("post_reactions").upsert(
+        {"post_id": post_id, "user_id": current_user.id, "emoji": body.emoji},
+        on_conflict="post_id,user_id,emoji",
+        ignore_duplicates=True,
+    ).execute()
+    return read_reactions(post_id, current_user.id)
+
+
+@router.delete("/api/posts/{post_id}/reactions")
+def remove_reaction(post_id: int, emoji: str, current_user=Depends(get_current_user)):
+    check_emoji(emoji)
+    check_post_exists(post_id)
+    (
+        supabase.table("post_reactions")
+        .delete()
+        .eq("post_id", post_id)
+        .eq("user_id", current_user.id)
+        .eq("emoji", emoji)
+        .execute()
+    )
+    return read_reactions(post_id, current_user.id)

@@ -104,6 +104,8 @@ json
 קהילה	POST /api/posts	פרסום פוסט	מסך קהילה	Backend 2
 קהילה	GET /api/posts/:id/comments	תגובות לפוסט	מסך קהילה	Backend 2
 קהילה	POST /api/posts/:id/comments	הוספת תגובה	מסך קהילה	Backend 2
+קהילה	POST /api/posts/:id/reactions	הוספת אימוג'י	מסך קהילה	Backend 2
+קהילה	DELETE /api/posts/:id/reactions	הסרת אימוג'י	מסך קהילה	Backend 2
 ‏4. פירוט ה-endpoints
 ‏4.1 כללי
 ‏GET /api/complaint-types 🔓
@@ -512,6 +514,8 @@ json
       "author": null,
       "is_anonymous": true,
       "comments_count": 4,
+      "reactions": { "❤️": 3, "💪": 1 },
+      "my_reactions": ["❤️"],
       "created_at": "2026-12-20T19:00:00Z"
     }
   ],
@@ -520,6 +524,8 @@ json
 }
 השדה profile הוא null כשהפוסט לא מקושר לפרופיל.
 השדה author הוא { "username": "noa" }, או null כשהפוסט אנונימי. בפוסט אנונימי, שם הכותבת לא נשלח בכלל.
+השדה reactions הוא מספר התגובות לכל אימוג'י. אימוג'י שאף אחת לא בחרה לא מופיע.
+השדה my_reactions הוא האימוג'ים שהמשתמשת המחוברת בחרה. מי עוד הגיבה לא נשלח בכלל.
 השדה has_more אומר אם יש עוד עמוד.
 
 שגיאות: 400 אם page קטן מ-1, 401 אם המשתמשת לא מחוברת.
@@ -598,6 +604,35 @@ is_anonymous	לא	ברירת מחדל: false
 ‏400 אם התגובה לא מהרשימה (Comment must be one of the comment options)
 ‏404 אם הפוסט לא קיים (Post not found)
 ‏401 אם המשתמשת לא מחוברת
+‏POST /api/posts/:id/reactions
+
+מוסיף אימוג'י לפוסט. אפשר לבחור כמה אימוג'ים שונים באותו פוסט, וכל אחד פעם אחת.
+
+שולחים:
+
+json
+{ "emoji": "❤️" }
+
+האימוג'י חייב להיות אחד מאלה, תו בתו: ❤️ 🫂 🛡️ 💪
+
+מקבלים: 200, המצב המעודכן של הפוסט
+
+json
+{ "reactions": { "❤️": 3, "💪": 1 }, "my_reactions": ["❤️"] }
+
+הוספה חוזרת של אותו אימוג'י אינה שגיאה, ולא נספרת פעמיים.
+
+‏DELETE /api/posts/:id/reactions?emoji=...
+
+מסיר את האימוג'י שלי מהפוסט. האימוג'י נשלח בכתובת, מקודד (encodeURIComponent).
+
+מקבלים: 200, באותו מבנה. הסרה של אימוג'י שלא בחרתי אינה שגיאה.
+
+שגיאות (בשתי הפעולות):
+
+‏400 אם האימוג'י לא מהרשימה (Emoji must be one of the reaction options)
+‏404 אם הפוסט לא קיים (Post not found)
+‏401 אם המשתמשת לא מחוברת
 ‏5. שינויים נדרשים בטבלאות
 
 החוזה מניח את השינויים הבאים בטבלאות הקיימות. צריך לסגור אותם עם Data 2.
@@ -611,6 +646,7 @@ reports	הוספת severity (0 עד 3), model_label ו-model_version (לא חו�
 complaint_types	טבלה חדשה: key, name_he, default_severity, ו-reports.complaint_type מפנה אליה	11 הסוגים של המודל ועוד other, במקום אחד
 posts	content מסוג jsonb במקום text	כל תבנית בנויה משדות קבועים
 posts	הוספת profile_id (לא חובה)	לקשר פוסט לפרופיל מדווח
+post_reactions	טבלה חדשה: post_id, user_id, emoji, עם אילוץ ייחודיות על שלושתם	לשמור תגובות אימוג'י, כל אחת פעם אחת
 evidence	file_url שומר את הנתיב באחסון ולא קישור ציבורי (אפשר לשנות את השם ל-file_path)	הקבצים באחסון פרטי, והקישור נוצר בכל בקשה מחדש
 
 סוגי התלונות נשמרים בטבלה complaint_types (ראו schema_v2.sql). תבניות הפוסטים לא נשמרות בטבלה, אלא כקבועים בקוד של השרת.
