@@ -60,7 +60,7 @@ export default function AuthPage() {
       <div className="auth-heading">
         <h2>{isLogin ? 'התחברות' : 'יצירת חשבון חדש'}</h2>
         <p className="card-subtitle">
-          <strong> BlockMe — המרחב הבטוח שלך ברשת 💜 </strong>
+          <strong>Block4Me — המרחב הבטוח שלך ברשת</strong>
         </p>
       </div>
 
