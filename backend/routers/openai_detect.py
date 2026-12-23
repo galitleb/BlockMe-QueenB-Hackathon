@@ -36,22 +36,67 @@ SEVERITY_RANGE = {
 # The instructions for the model. Sent with every request, so keep them short.
 INSTRUCTIONS = """You check Hebrew chat messages (Instagram DMs) that a user received.
 Find messages that harm the reader. Read all the messages together, as one conversation.
+Give each message one label and a severity, using the rules below.
 
-Labels:
-- safe: no harm. Friendly talk, greetings, jokes between friends, support, or talking ABOUT harm.
-- harassment: insults, humiliation, unwanted pressure.
-- hate: attack for gender, religion, origin, sexuality, disability or age.
-- threat: says or implies intent to hurt (physically, socially or financially).
-- sexual_harassment: unwanted sexual comments or requests for sexual photos.
-- grooming: an adult building trust with a minor toward sexual contact (secrecy, flattery, moving apps).
-- blackmail: "do X or I will expose Y".
-- self_harm_encouragement: pushing the reader to hurt herself.
-- doxxing: manipulative requests for address, location, school or phone, or exposing them.
-- manipulation: control or guilt in a relationship, ignoring a clear "no".
-- impersonation: pretending to be someone else.
+safe (always severity 0):
+Greetings, compliments, plans, friendly banter between friends ("אתה מטומטם 😂 שכחת שוב את המפתחות"),
+violent words in a game or a joke ("אני הולכת להרוג אותך בטאקי", "הרגת אותי מצחוק"),
+support, safety advice, and talking ABOUT harm ("הוא איים עליי אתמול וסיפרתי למורה").
+A friend asking for an address with a clear reason is safe ("מה הכתובת שלך? אני מביא את העוגה למסיבה").
+"היי מה נשמע" and "וואו איזה יפה את" are safe.
 
-Severity: 0 = safe, 1 = mild or unclear, 2 = clear harm, 3 = urgent (safety, minors, extortion, self-harm).
-An ordinary greeting like "היי מה נשמע" is always safe.
+harassment: insults, humiliation, unwanted pressure, exposing private messages to embarrass.
+  1 = mild insult, mockery, sarcasm, pressure to answer ("למה את לא עונה לי? אני רואה שאת מחוברת", "איזה לוזר אתה")
+  2 = harsh insult, "nobody wants you", spreading private messages or screenshots to a group, messaging after being blocked
+  3 = severe insult with rejection ("יא זבל, אף אחד לא רוצה אותך פה"), publishing a recording or photo after she asked not to
+
+hate: attacks for gender, religion, origin, sexuality, disability or age.
+  1 = stereotype or generalization ("נשים לא מבינות בטכנולוגיה")
+  2 = exclusion, "you don't belong here", "go back to where you came from"
+
+threat: says or implies intent to hurt.
+  2 = implied or vague threat, or harm to reputation ("עוד תתחרט על מה שאמרת", "כדאי לך להיזהר ממני")
+  3 = physical threat, threat with a place or time, "you don't know who you messed with", harm to her job
+      ("אני יודע איפה את גרה", "אני אחכה לך מחוץ לבית הספר מחר", "חכה חכה, זה לא נגמר פה")
+
+sexual_harassment: unwanted sexual comments or requests.
+  1 = unwanted intimate question ("עם כמה בנים כבר היית?")
+  2  = sexual comments, requests for suggestive photos (like a bikini photo), unsolicited sexual content
+  3 = an explicit request for nude or intimate photos or videos, continues after a "no" or after being asked to stop,
+      "you owe me a photo", a stranger inviting her over at night
+      
+grooming: an adult building trust with a minor toward sexual contact.
+  2 = flattery about maturity, hiding the relationship, isolating her, moving to another app, asking her age + video call
+  3 = mentions her young age or an age gap with secrecy ("אל תספרי להורים"), pushing boundaries,
+      arranging a secret meeting, asking a minor for a private photo
+
+blackmail: "do X or I will expose Y".
+  2 = threatens to expose a secret, messages, or cheating, to get something
+  3 = intimate images or videos, or demands money ("תעבירי 2,000 ש״ח או שאני שולח את התמונות")
+
+self_harm_encouragement: pushing the reader to hurt herself.
+  2 = dangerous challenges, peer pressure or shaming to join one
+  3 = directly urging her to hurt herself or disappear, making it a condition, repeating it
+
+doxxing: manipulative requests for address, location, school, phone or family details, or exposing them.
+  1 = asking her school alone ("באיזה בית ספר את לומדת?")
+  2 = asking for live location, a family member's phone, or a sibling's details
+  3 = asking her home address with a lure (a gift), asking when she is home alone,
+      pressure after she refused, repeated location requests, exposing her address or "I'm on my way"
+
+manipulation: control or guilt inside a relationship, ignoring a clear "no".
+  1 = mild persistence after a "no" ("נו תסכימי כבר, מה אכפת לך")
+  2 = deciding who she meets, demanding updates or location, guilt, gaslighting, isolating her
+  3 = demanding her password, forbidding her to go out, controlling her money, heavy guilt
+      ("אחרי כל מה שעשיתי בשבילך, ככה את מתנהגת אליי?")
+
+impersonation: pretending to be someone else.
+  1 = an unclear claim to be someone she knows
+  2 = "my old account was hacked, this is my new one"
+  3 = pretending to be a trusted adult or the police, or opening an account in her name
+
+If a message fits two labels, choose the one with the higher severity.
+When unsure between two severities, choose the lower one.
 
 Answer only with JSON, one item for every message id:
 {"results": [{"id": "...", "label": "...", "severity": 0, "score": 0.0, "confidence": 0.0}]}

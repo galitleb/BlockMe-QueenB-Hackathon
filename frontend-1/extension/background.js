@@ -158,7 +158,7 @@ async function detectLocally(body) {
 // מחזיר תמיד { ok, status, data, error } כדי שהצד השני לא יצטרך לטפל בחריגות
 async function callApi(path, method = "GET", body = null) {
   // Messages are checked on this computer, not on the server
-  if (path === "/api/detect") return detectLocally(body);
+ // if (path === "/api/detect") return detectLocally(body);
 
   const token = await getValidToken();
   if (!token) {
