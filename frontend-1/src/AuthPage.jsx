@@ -6,6 +6,7 @@ export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [parentEmail, setParentEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -24,9 +25,13 @@ export default function AuthPage() {
         });
         if (error) throw error;
       } else {
+        const cleanParentEmail = parentEmail.trim();
         const { error } = await supabase.auth.signUp({
           email,
           password,
+          options: cleanParentEmail
+            ? { data: { parent_email: cleanParentEmail } }
+            : undefined,
         });
         if (error) throw error;
         setSuccessMsg('נרשמת בהצלחה! בדקי את המייל לאימות החשבון (אם נדרש).');
@@ -112,6 +117,23 @@ export default function AuthPage() {
             required
           />
         </div>
+     
+                 {!isLogin && (
+          <div className="form-group">
+            <label>מייל הורה / איש קשר (אופציונלי):</label>
+            <input
+              type="email"
+              dir="ltr"
+              className="form-input"
+              placeholder="parent@example.com"
+              value={parentEmail}
+              onChange={(e) => setParentEmail(e.target.value)}
+            />
+            <small style={{ fontSize: '0.82rem', opacity: 0.8, lineHeight: 1.4 }}>
+              תרצי שהמייל הזה יקבל התראה אם יזוהו הודעות חמורות או פוגעניות בחשבון? השדה הוא רשות בלבד.
+            </small>
+          </div>
+        )}
 
         {errorMsg && <div className="auth-error">{errorMsg}</div>}
         {successMsg && <div className="success-box">{successMsg}</div>}

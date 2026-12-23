@@ -507,6 +507,7 @@ useEffect(() => {
     { id: 'other', label: 'אחר' },
   ]);
   const [openCommentPostId, setOpenCommentPostId] = useState(null);
+  const [expandedCommentPosts, setExpandedCommentPosts] = useState({});
 
   const templateOptions = ['אזהרה', 'שיתוף'];
 
@@ -1274,17 +1275,40 @@ useEffect(() => {
                         ))}
                       </div>
                     )}
+                   {/* רשימת התגובות על הפוסט */}
+                    {post.comments && post.comments.length > 0 && (() => {
+                      const isExpanded = !!expandedCommentPosts[post.id];
+                      const visibleComments = isExpanded
+                        ? post.comments
+                        : post.comments.slice(0, 12);
 
-                    {/* רשימת התגובות על הפוסט */}
-                    {post.comments && post.comments.length > 0 && (
-                      <div className="comments-section">
-                        {post.comments.map((c, index) => (
-                          <div key={c.id || index} className="comment-item">
-                            {typeof c === 'string' ? c : c.content || c.text}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      return (
+                        <div className="comments-section">
+                          {visibleComments.map((c, index) => (
+                            <div key={c.id || index} className="comment-item">
+                              {typeof c === 'string' ? c : c.content || c.text}
+                            </div>
+                          ))}
+                          {post.comments.length > 12 && (
+                            <button
+                              type="button"
+                              className="show-more-btn"
+                              onClick={() =>
+                                setExpandedCommentPosts((prev) => ({
+                                  ...prev,
+                                  [post.id]: !isExpanded,
+                                }))
+                              }
+                            >
+                              {isExpanded
+                                ? 'הצג פחות'
+                                : `הצג עוד (${post.comments.length - 12})`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    
                   </div>
                 );
               })}
@@ -1294,8 +1318,47 @@ useEffect(() => {
         )}
 
        {activeTab === 'profile' && (
-          <div className="page">
-            <h2>הפרופיל האישי שלי</h2>
+        <div className="page">
+          <h2>הפרופיל האישי שלי</h2><br />
+
+          {(() => {
+            const user = session?.user;
+            const userEmail = user?.email || '';
+            const displayName =
+              user?.user_metadata?.username ||
+              user?.user_metadata?.full_name ||
+              user?.user_metadata?.name ||
+              (userEmail ? userEmail.split('@')[0] : 'משתמשת');
+            const joinedDate = user?.created_at
+              ? new Date(user.created_at).toLocaleDateString('he-IL')
+              : null;
+
+            return (
+              <div className="profile-summary-card">
+                <div className="profile-summary-main">
+                  <span className="avatar-disc profile-summary-avatar">
+                    <Icon name="profile" />
+                  </span>
+                  <div className="profile-summary-info">
+                    <strong className="profile-summary-name">
+                      <bdi dir="ltr">{displayName}</bdi>
+                    </strong>
+                    {userEmail && (
+                      <div className="profile-summary-email">
+                        חשבון מחובר: <bdi dir="ltr">{userEmail}</bdi>
+                      </div>
+                    )}
+                    {joinedDate && (
+                      <div className="post-meta">חברה בקהילה מ־{joinedDate}</div>
+                    )}
+                  </div>
+                </div>
+                <div className="profile-privacy-note">
+                    הפרטים האישיים שלך מוגנים ולא נחשפים בקהילה 
+                </div>
+              </div>
+            );
+          })()}
             <div className="stats-grid">
               <div className="stat-card">
                 <strong>דיווחים</strong>

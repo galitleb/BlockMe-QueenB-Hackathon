@@ -1339,3 +1339,77 @@ input[type='file'].form-input {
     transition: none !important;
   }
 }
+.profile-summary-card {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(139, 92, 246, 0.18);
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 6px 20px rgba(31, 24, 53, 0.05);
+}
+
+.app-wrapper.dark .profile-summary-card {
+  background: rgba(34, 28, 53, 0.85);
+  border-color: rgba(167, 139, 250, 0.22);
+}
+
+.profile-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.profile-summary-avatar {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.profile-summary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-summary-name {
+  font-size: 1.1rem;
+}
+
+.profile-summary-email {
+  font-size: 0.92rem;
+  opacity: 0.85;
+}
+
+.profile-privacy-note {
+  font-size: 0.88rem;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.09);
+  width: fit-content;
+}
+
+.app-wrapper.dark .profile-privacy-note {
+  background: rgba(167, 139, 250, 0.14);
+}
+/* מונע מריבועי התגובות להימתח לגובה/רוחב של הכפתור */
+.comments-section {
+  align-items: flex-start;
+}
+
+.comments-section .comment-item {
+  flex: 0 0 auto;
+  height: auto;
+  align-self: flex-start;
+}
+
+/* כפתור הצג עוד בתוך תגובות יושב בשורה נפרדת משלו ובגודל טבעי */
+.comments-section .show-more-btn {
+  flex-basis: 100%;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+}
