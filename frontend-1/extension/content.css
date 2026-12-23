@@ -300,15 +300,12 @@
   font-size: 13px;
   font-weight: 500;
 }
-.blockme-ui .blockme-banner-items {
-  color: var(--bm-ink-soft);
-  font-size: 12px;
-}
 
 /* Covers a chat with someone she reported. content.js sets its position and size */
 .blockme-ui.blockme-notice {
   position: fixed;
-  z-index: 999990;
+  z-index: auto; /* no number here: Instagram's menus and windows must open above it */
+  visibility: visible;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1232,9 +1232,7 @@ function showBlockMeBanner(labelsList) {
   const existingBanner = document.getElementById("blockme-banner");
   if (existingBanner) {
     const tagEl = existingBanner.querySelector("[data-blockme-alert-tag]");
-    const itemsEl = existingBanner.querySelector("[data-blockme-items-text]");
     if (tagEl) tagEl.innerText = `${labels.length} התאמות`;
-    if (itemsEl) itemsEl.innerText = labels.join(", ");
     return;
   }
 
@@ -1250,7 +1248,7 @@ function showBlockMeBanner(labelsList) {
 
   const badge = document.createElement("span");
   badge.className = "blockme-wordmark";
-  badge.innerText = "BlockMe";
+  badge.innerText = "Block4Me";
 
   const alertTag = document.createElement("span");
   alertTag.className = "blockme-banner-count";
@@ -1277,16 +1275,10 @@ function showBlockMeBanner(labelsList) {
 
   const message = document.createElement("div");
   message.className = "blockme-banner-message";
-  message.innerText = "זוהה שיח פוגעני בהודעה והוסתר:";
-
-  const itemsText = document.createElement("div");
-  itemsText.className = "blockme-banner-items";
-  itemsText.setAttribute("data-blockme-items-text", "true");
-  itemsText.innerText = labels.join(", ");
+  message.innerText = "זוהו הודעות בעייתיות והוסתרו";
 
   banner.appendChild(header);
   banner.appendChild(message);
-  banner.appendChild(itemsText);
 
   document.body.appendChild(banner);
 }
@@ -1321,10 +1313,26 @@ function removeConversationOverlay() {
   document.querySelectorAll(`.${CHAT_HIDDEN_CLASS}`).forEach((el) => el.classList.remove(CHAT_HIDDEN_CLASS));
 }
 
-function getChatNoticeText(peer) {
-  return reportedUsers.has(peer)
-    ? "דיווחת על המשתמש הזה, אז BlockMe מסתיר את השיחה."
-    : "המשתמש הזה חסום, אז BlockMe מסתיר את השיחה.";
+// Instagram changes pages without reloading. Take the cover away as soon as its chat is gone
+function removeStaleConversationOverlay() {
+  const notice = document.getElementById("blockme-chat-notice");
+  if (!notice) return;
+  const chatIsOpen = document.querySelector(`.${CHAT_HIDDEN_CLASS}`);
+  if (!chatIsOpen || notice.dataset.path !== window.location.pathname) removeConversationOverlay();
+}
+
+// Puts the cover exactly over the messages
+function placeChatNotice(notice, area) {
+  const rect = area.getBoundingClientRect();
+  notice.style.top = `${rect.top}px`;
+  notice.style.left = `${rect.left}px`;
+  notice.style.width = `${rect.width}px`;
+  notice.style.height = `${rect.height}px`;
+
+  // Inside a parent with a transform, "fixed" is not measured from the window. Correct the gap
+  const placed = notice.getBoundingClientRect();
+  if (placed.top !== rect.top) notice.style.top = `${2 * rect.top - placed.top}px`;
+  if (placed.left !== rect.left) notice.style.left = `${2 * rect.left - placed.left}px`;
 }
 
 function createChatNotice(peer, path) {
@@ -1347,7 +1355,7 @@ function createChatNotice(peer, path) {
 
   const sub = document.createElement("div");
   sub.className = "blockme-notice-text";
-  sub.textContent = getChatNoticeText(peer);
+  sub.textContent = "השיחה מוסתרת כי החשבון הזה חסום.";
 
   const showBtn = document.createElement("button");
   showBtn.className = "blockme-btn blockme-btn-outline";
@@ -1401,7 +1409,9 @@ function updateConversationOverlay(messages = []) {
     document.querySelector('[data-blockme-hidden="true"]') ||
     messages[0]?.element ||
     null;
-  const area = anchor ? findChatScrollArea(anchor) : null;
+  // The messages cannot be read under the cover, so keep using the area that is already covered
+  const area =
+    (anchor && findChatScrollArea(anchor)) || document.querySelector(`.${CHAT_HIDDEN_CLASS}`);
   if (!area) return; // לא מצאנו את אזור ההודעות. ההודעות שלו עדיין מוסתרות אחת-אחת
 
   ensureChatHiddenStyle();
@@ -1409,19 +1419,10 @@ function updateConversationOverlay(messages = []) {
 
   if (!notice) {
     notice = createChatNotice(peer, path);
-    document.body.appendChild(notice);
   }
-  // The report may finish after the cover is already shown.
-  // Change it only when needed, because every change makes the page get checked again
-  const noticeText = notice.querySelector(".blockme-notice-text");
-  const wantedText = getChatNoticeText(peer);
-  if (noticeText.textContent !== wantedText) noticeText.textContent = wantedText;
-  // ההודעה יושבת בדיוק מעל אזור ההודעות
-  const rect = area.getBoundingClientRect();
-  notice.style.top = `${rect.top}px`;
-  notice.style.left = `${rect.left}px`;
-  notice.style.width = `${rect.width}px`;
-  notice.style.height = `${rect.height}px`;
+  // Next to the messages and not at the end of the page, so Instagram's windows open above it
+  if (notice.parentElement !== area.parentElement) area.after(notice);
+  placeChatNotice(notice, area);
 }
 
 window.addEventListener("resize", () => scheduleCheck());
@@ -1469,7 +1470,11 @@ function runCheck(forceShow = false, forceUpdate = false) {
 }
 
 function scheduleCheck() {
-  if (!isSocialPlatform() || !isMessagesPage()) return;
+  removeStaleConversationOverlay();
+  if (!isSocialPlatform() || !isMessagesPage()) {
+    removeExistingBanner();
+    return;
+  }
 
   clearTimeout(checkTimer);
   checkTimer = setTimeout(() => runCheck(false, false), 700);
