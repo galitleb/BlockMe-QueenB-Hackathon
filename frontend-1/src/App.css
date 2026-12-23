@@ -1088,6 +1088,30 @@ input[type='file'].form-input {
   gap: 8px;
 }
 
+.report-actions,
+.delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.post-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.block-btn.delete-confirm,
+.block-btn.delete-confirm:hover {
+  border-color: var(--error);
+  color: var(--error);
+}
+
 .clickable-post {
   cursor: pointer;
 }

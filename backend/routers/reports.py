@@ -1,8 +1,9 @@
+import logging
 import re
 from typing import Literal, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel, Field
 
 from auth import get_current_user
@@ -10,6 +11,7 @@ from supabase_client import supabase
 from utils import to_utc_iso
 
 router = APIRouter(prefix="/api", tags=["Reports"])
+logger = logging.getLogger("uvicorn.error")
 
 COMPLAINT_TYPES = [
     {"id": "harassment", "label": "הטרדה"},
@@ -96,6 +98,31 @@ def create_report(report: ReportCreate, current_user=Depends(get_current_user)):
         "profile_id": created["profile_id"],
         "created_at": to_utc_iso(created["created_at"]),
     }
+
+
+@router.delete("/reports/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_report(report_id: int, current_user=Depends(get_current_user)):
+    """Delete one of the user's own reports and its screenshots (see DELETE /api/reports/:id)."""
+    # Read the file paths first: deleting the report also deletes its evidence rows
+    files = supabase.table("evidence").select("file_url").eq("report_id", report_id).execute().data
+    deleted = (
+        supabase.table("reports")
+        .delete()
+        .eq("id", report_id)
+        .eq("reporter_id", current_user.id)
+        .execute()
+        .data
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    if files:
+        try:
+            supabase.storage.from_(EVIDENCE_BUCKET).remove([f["file_url"] for f in files])
+        except Exception:
+            # The report is already gone, so this is not an error for the user
+            logger.exception("Could not remove the evidence files of report %s", report_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def detect_image_type(content):

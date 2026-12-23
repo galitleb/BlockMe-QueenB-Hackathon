@@ -4,7 +4,7 @@ See api-contract.md, section 4.7.
 """
 from typing import Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from auth import get_current_user
@@ -246,6 +246,22 @@ def create_post(body: NewPost, current_user=Depends(get_current_user)):
     row = supabase.table("posts").select(POST_FIELDS).eq("id", created["id"]).execute().data[0]
     return to_post(row, current_user.id)
     
+
+@router.delete("/api/posts/{post_id}", status_code=204)
+def delete_post(post_id: int, current_user=Depends(get_current_user)):
+    """Delete one of the user's own posts. The database also deletes its comments and reactions."""
+    deleted = (
+        supabase.table("posts")
+        .delete()
+        .eq("id", post_id)
+        .eq("user_id", current_user.id)
+        .execute()
+        .data
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return Response(status_code=204)
+
 
 @router.get("/api/posts/{post_id}/comments")
 def get_comments(post_id: int, current_user=Depends(get_current_user)):
