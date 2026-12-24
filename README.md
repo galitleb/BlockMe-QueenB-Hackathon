@@ -1,6 +1,6 @@
 # Block4Me
 
-Block4Me (originally BlockMe) helps people stay safe from abusive messages online. It has two parts that share one account:
+Block4Me helps people stay safe from abusive messages online. It has two parts that share one account:
 
 - **A web app** (in Hebrew) for reporting abusive Instagram profiles, searching existing reports, and sharing warnings with a community.
 - **A Chrome extension** that checks messages in Instagram DMs and warns, hides or blocks when a chat turns harmful.
