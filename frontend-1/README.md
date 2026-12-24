@@ -1,16 +1,23 @@
-# React + Vite
+# Block4Me web app
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The web app (React + Vite, in Hebrew): report a profile, search reports, community posts and a personal profile. The Chrome extension is in [`extension/`](extension/).
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev
+```
 
-## React Compiler
+Then open http://localhost:5173.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the app and reloads on every change |
+| `npm run build` | Builds the app into `dist/` |
+| `npm run lint` | Checks the code style |
+| `npm run pack-extension` | Rebuilds `public/blockme-extension.zip`, the extension the site offers for download |
 
-## Expanding the ESLint configuration
+The server address is `API_BASE_URL` in `src/api.js`. It points to the live server.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+More about the project, privacy and the extension: [main README](../README.md).
