@@ -5,7 +5,7 @@ Block4Me helps people stay safe from abusive messages online. It has two parts t
 - **A web app** (in Hebrew) for reporting abusive Instagram profiles, searching existing reports, and sharing warnings with a community.
 - **A Chrome extension** that checks messages in Instagram DMs and warns, hides or blocks when a chat turns harmful.
 
-Built by a team at the QueenB Hackathon, December 2026. It is a prototype, not a finished safety product, and the detection makes mistakes.
+Built as a prototype at the QueenB Hackathon, December 2026. Detection is automated, so it can miss harmful messages or flag harmless ones. See [what's next](#whats-next).
 
 > **Content warning:** `detection/` contains example messages with threats, hate, sexual harassment and encouragement of self-harm, in Hebrew. They are synthetic, written to train and test the model.
 
@@ -26,8 +26,8 @@ Built by a team at the QueenB Hackathon, December 2026. It is a prototype, not a
 The extension reads the messages the other side sends in the open Instagram chat. With the default settings:
 
 - **Message text is sent to our server, and from there to OpenAI**, an outside company, to be rated. The sender's username is not added, but personal details written inside a message are sent with it.
-- Our server does not save messages that were only checked. What OpenAI keeps depends on its own policy.
-- **When a message is reported, part of its text is saved** in our database. The user can report with a button, and a severity 3 message is reported automatically.
+- What OpenAI keeps depends on its own policy.
+- **Reports include evidence.** When a message is reported, by the user or automatically at severity 3, an excerpt is stored with the report so it can be reviewed. Messages that aren't reported are not stored on our server.
 - If the user added a parent's email, a report on a severity 3 message also emails that text to the parent, through Brevo.
 
 ## Run the web app
@@ -38,7 +38,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. It uses the live server and the shared database, so reports you send are really saved.
+Then open http://localhost:5173. It connects to the live server, so reports you send are stored in the live database.
 
 To run the server yourself, see [`backend/README.md`](backend/README.md).
 
@@ -62,7 +62,7 @@ Each new message gets a severity from the server's `POST /api/detect`:
 - **Block list** in the popup, saved on the server. Messages from blocked users are hidden.
 - **דווח** sends a report and blocks the sender in Block4Me. Blocking on Instagram itself is always confirmed by the user there.
 
-### Settings in the code
+### Configuration
 
 In `background.js`:
 
@@ -71,10 +71,10 @@ In `background.js`:
 
 The Supabase publishable key in that file is public by design. Never put the secret (service role) key in the extension.
 
-In `content.js`, two testing switches that must be `false` in the real version:
+In `content.js`, two development flags, both off by default:
 
-- `TEST_MODE`: every incoming message gets a **דווח** button, without the model.
-- `FAKE_MODEL`: a message containing `sev1`/`sev2`/`sev3` (or `בדיקה 1/2/3`) acts as if the model gave that severity.
+- `TEST_MODE`: shows a **דווח** button on every incoming message, to test reporting without the model.
+- `FAKE_MODEL`: simulates a severity for messages containing `sev1`, `sev2` or `sev3`, to test each response.
 
 ### Every change needs a new version
 
@@ -91,3 +91,15 @@ Whenever anything in `frontend-1/extension/` changes:
 - `content.js`: runs on Instagram, finds messages, hides/warns, report button
 - `popup.html` / `popup.css` / `popup.js`: the small window: login/sign-up, status, block list
 - `offscreen.html` / `offscreen.js` / `lib/`: the optional model inside the extension, off by default
+
+## What's next
+
+Our team of six designed, built and deployed Block4Me during the QueenB Hackathon. It works end to end: the extension detects a harmful message in a live Instagram chat, responds by severity, files the report and alerts a parent, and the report appears in the web app.
+
+With more time, we would take it further:
+
+| Today | Next |
+|---|---|
+| The extension works on Instagram | Support more platforms: TikTok, WhatsApp and Telegram |
+| A sender is blocked after a harmful message arrives | Suggest blocking suspicious profiles in advance, based on existing reports |
+| A Chrome extension for the computer | A mobile app, for protection on the phone too |
